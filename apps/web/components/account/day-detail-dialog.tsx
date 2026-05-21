@@ -69,7 +69,7 @@ export function DayDetailDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl gap-0 overflow-hidden p-0">
+      <DialogContent className="max-w-xl" contentClassName="gap-0 p-0">
         <div className="flex flex-col gap-4 p-6">
           <DialogHeader className="gap-1.5">
             <p className="text-muted-foreground text-xs font-medium tracking-[0.2em] uppercase">

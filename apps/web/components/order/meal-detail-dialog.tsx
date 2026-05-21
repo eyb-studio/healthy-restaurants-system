@@ -85,8 +85,8 @@ export function MealDetailDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl gap-0 overflow-hidden p-0">
-        <div className="bg-muted relative aspect-[16/9] w-full">
+      <DialogContent className="max-w-2xl" contentClassName="gap-0 p-0">
+        <div className="bg-muted relative aspect-[16/9] w-full shrink-0">
           <Image
             src={currentMeal.imageUrl}
             alt={currentMeal.name}

@@ -46,11 +46,18 @@ function DialogOverlay({
 
 function DialogContent({
   className,
+  contentClassName,
   children,
   showCloseButton = true,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
+  /**
+   * Classes applied to the inner scrollable content area. Use this to
+   * override default padding/gap (e.g. `gap-0 p-0` for image-top layouts).
+   * `className` styles the outer fixed container (width, max-width, etc).
+   */
+  contentClassName?: string
 }) {
   return (
     <DialogPortal>
@@ -58,15 +65,23 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "bg-background border-border fixed top-[50%] left-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 rounded-2xl border p-6 shadow-xl duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
+          "bg-background border-border fixed top-[50%] left-[50%] z-50 flex max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg translate-x-[-50%] translate-y-[-50%] flex-col overflow-hidden rounded-2xl border shadow-xl duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
           className
         )}
         {...props}
       >
-        {children}
+        <div
+          data-slot="dialog-content-body"
+          className={cn(
+            "grid gap-4 overflow-y-auto overscroll-contain p-6",
+            contentClassName
+          )}
+        >
+          {children}
+        </div>
         {showCloseButton ? (
           <DialogPrimitive.Close
-            className="ring-offset-background focus-visible:ring-ring text-muted-foreground hover:text-foreground absolute top-4 right-4 rounded-md opacity-70 transition-opacity hover:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none"
+            className="bg-background/80 ring-offset-background focus-visible:ring-ring text-muted-foreground hover:text-foreground absolute top-3 right-3 z-10 rounded-md p-1 opacity-80 backdrop-blur-sm transition-opacity hover:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none"
             aria-label="Close"
           >
             <X className="size-4" />
