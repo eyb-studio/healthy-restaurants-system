@@ -2,7 +2,13 @@
 
 import * as React from "react"
 import Image from "next/image"
-import { ArrowLeftRight, Check, Lock } from "lucide-react"
+import {
+  AlertTriangle,
+  ArrowLeftRight,
+  Check,
+  Lock,
+  MessageSquareText,
+} from "lucide-react"
 
 import { Button } from "@workspace/ui/components/button"
 import {
@@ -15,9 +21,11 @@ import {
 } from "@workspace/ui/components/dialog"
 import { cn } from "@workspace/ui/lib/utils"
 
-import { SLOT_LABEL } from "@/components/order/utils"
 import type { MealEntry } from "@/components/order/utils"
-import type { MealItem, Tenant } from "@/lib/tenants/types"
+import { NOTE_MAX_LENGTH } from "@/components/order/utils"
+import { ALLERGEN_LABEL, findConflicts } from "@/lib/allergens"
+import { getSlotLabel } from "@/lib/slots"
+import type { Allergen, MealItem, MealSlot, Tenant } from "@/lib/tenants/types"
 
 import { formatLongDate } from "./utils"
 
@@ -27,22 +35,28 @@ export function DayDetailDialog({
   tenant,
   date,
   dayEntries,
+  mealSlots,
+  allergens,
   locked,
   mealOverrides,
   onSwapMeal,
   onResetMeal,
-  unlockDate,
+  onSaveNote,
+  swapLockHours,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   tenant: Tenant
   date: Date | null
   dayEntries: MealEntry[]
+  mealSlots: MealSlot[]
+  allergens: Allergen[]
   locked: boolean
   mealOverrides: Record<number, string>
   onSwapMeal: (index: number, mealId: string) => void
   onResetMeal: (index: number) => void
-  unlockDate?: Date
+  onSaveNote: (index: number, note: string) => void
+  swapLockHours: number
 }) {
   const [activeSwap, setActiveSwap] = React.useState<number | null>(null)
 
@@ -93,10 +107,8 @@ export function DayDetailDialog({
             <div className="border-border/60 bg-muted/40 flex items-start gap-2 rounded-lg border p-3 text-xs">
               <Lock className="text-muted-foreground mt-0.5 size-3.5 shrink-0" />
               <p className="text-muted-foreground">
-                Meals lock once they're within a week of delivery.
-                {unlockDate
-                  ? ` Your next swap window opens ${formatLongDate(unlockDate, tenant.locale)}.`
-                  : ""}
+                Meals lock once they&apos;re within {swapLockHours} hours of
+                delivery. Later days in your plan stay editable.
               </p>
             </div>
           ) : null}
@@ -108,11 +120,19 @@ export function DayDetailDialog({
                 .filter((m): m is MealItem => Boolean(m))
               const swappedId = mealOverrides[entry.index]
               const swapped = swappedId && swappedId !== entry.meal.id
+              const activeMeal =
+                tenant.menu.find((m) => m.id === (swappedId ?? entry.meal.id)) ??
+                entry.meal
+              const conflicts = findConflicts(activeMeal.allergens, allergens)
 
               return (
                 <li
                   key={entry.index}
-                  className="border-border/70 flex flex-col gap-3 rounded-xl border p-3"
+                  className={cn(
+                    "border-border/70 flex flex-col gap-3 rounded-xl border p-3",
+                    conflicts.length > 0 &&
+                      "border-red-500/30 bg-red-500/5"
+                  )}
                 >
                   <div className="flex items-center gap-3">
                     <span className="bg-muted relative size-12 shrink-0 overflow-hidden rounded-lg">
@@ -126,7 +146,10 @@ export function DayDetailDialog({
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="text-muted-foreground text-[10px] tracking-wider uppercase">
-                        {SLOT_LABEL[entry.slot]}
+                        {getSlotLabel(
+                          mealSlots.indexOf(entry.slot),
+                          mealSlots.length
+                        )}
                         {swapped ? (
                           <span className="text-foreground ml-1.5">
                             · Swapped
@@ -137,8 +160,37 @@ export function DayDetailDialog({
                         {entry.meal.name}
                       </p>
                       <p className="text-muted-foreground text-xs">
-                        {entry.meal.kcal} kcal · {entry.meal.protein}g protein
+                        {entry.portion?.macros.kcal ?? entry.meal.kcal} kcal ·{" "}
+                        {entry.portion?.macros.protein ?? entry.meal.protein}g
+                        protein
                       </p>
+                      {entry.portion &&
+                      (entry.portion.assignment.tier !== "standard" ||
+                        entry.portion.assignment.proteinBoost !== "none" ||
+                        entry.portion.assignment.carbBoost !== "none") ? (
+                        <p className="text-foreground/80 mt-0.5 text-[10px] font-medium tracking-wide">
+                          {entry.portion.assignment.tier === "bulk"
+                            ? "Bulk portion"
+                            : entry.portion.assignment.tier === "cut"
+                              ? "Cut portion"
+                              : "Standard portion"}
+                          {entry.portion.assignment.proteinBoost !== "none"
+                            ? ` · +${entry.portion.proteinBoostGrams}g protein`
+                            : ""}
+                          {entry.portion.assignment.carbBoost !== "none"
+                            ? ` · +${entry.portion.carbBoostGrams}g carbs`
+                            : ""}
+                        </p>
+                      ) : null}
+                      {conflicts.length > 0 ? (
+                        <p className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-medium text-red-700 dark:text-red-300">
+                          <AlertTriangle className="size-2.5" />
+                          Contains{" "}
+                          {conflicts
+                            .map((a) => ALLERGEN_LABEL[a])
+                            .join(", ")}
+                        </p>
+                      ) : null}
                     </div>
                     {locked ? (
                       <span className="text-muted-foreground inline-flex shrink-0 items-center gap-1 text-xs">
@@ -165,6 +217,19 @@ export function DayDetailDialog({
                       </Button>
                     ) : null}
                   </div>
+
+                  {!locked ? (
+                    <NoteField
+                      key={`note-${entry.index}`}
+                      initial={entry.note}
+                      onSave={(note) => onSaveNote(entry.index, note)}
+                    />
+                  ) : entry.note ? (
+                    <p className="text-muted-foreground border-border/60 inline-flex items-start gap-1.5 border-t pt-2 text-xs">
+                      <MessageSquareText className="mt-0.5 size-3 shrink-0" />
+                      <span>{entry.note}</span>
+                    </p>
+                  ) : null}
 
                   {!locked && activeSwap === entry.index ? (
                     <ul className="grid gap-2 sm:grid-cols-2">
@@ -229,5 +294,71 @@ export function DayDetailDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+function NoteField({
+  initial,
+  onSave,
+}: {
+  initial: string
+  onSave: (note: string) => void
+}) {
+  const [value, setValue] = React.useState(initial)
+  const [open, setOpen] = React.useState(initial.length > 0)
+  const dirty = value.trim() !== initial.trim()
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1.5 text-xs underline-offset-2 hover:underline"
+      >
+        <MessageSquareText className="size-3" />
+        Add note for the chef
+      </button>
+    )
+  }
+
+  return (
+    <div className="border-border/60 flex flex-col gap-1.5 border-t pt-2.5">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-muted-foreground inline-flex items-center gap-1.5 text-[10px] font-medium tracking-wider uppercase">
+          <MessageSquareText className="size-2.5" />
+          Note for the chef
+        </span>
+        <span className="text-muted-foreground text-[10px] tabular-nums">
+          {value.length} / {NOTE_MAX_LENGTH}
+        </span>
+      </div>
+      <textarea
+        value={value}
+        onChange={(e) => setValue(e.target.value.slice(0, NOTE_MAX_LENGTH))}
+        rows={2}
+        placeholder="e.g. dressing on the side, extra spicy, no onion…"
+        className="bg-background placeholder:text-muted-foreground/60 border-border focus-visible:border-foreground/40 focus-visible:ring-foreground/20 w-full rounded-lg border px-3 py-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2"
+      />
+      {dirty ? (
+        <div className="flex items-center justify-end gap-1.5">
+          <button
+            type="button"
+            onClick={() => setValue(initial)}
+            className="text-muted-foreground hover:text-foreground text-[11px] underline-offset-2 hover:underline"
+          >
+            Cancel
+          </button>
+          <Button
+            type="button"
+            size="xs"
+            onClick={() => {
+              onSave(value)
+            }}
+          >
+            Save note
+          </Button>
+        </div>
+      ) : null}
+    </div>
   )
 }

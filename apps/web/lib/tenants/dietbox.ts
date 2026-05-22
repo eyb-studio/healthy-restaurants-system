@@ -1,10 +1,13 @@
 import type {
   Customer,
+  Ingredient,
   MealItem,
   MealSlot,
   NotificationPreview,
   Order,
   Package,
+  ScheduleEntry,
+  Supplier,
   Tenant,
 } from "./types"
 
@@ -17,7 +20,12 @@ const menu: MealItem[] = [
     protein: 28,
     carbs: 42,
     fat: 8,
-    ingredients: ["Basmati rice", "Tuna", "Lemon", "Coriander", "Shallot"],
+    ingredients: [
+      { ingredientId: "basmati-rice", grams: 80 },
+      { ingredientId: "tuna-canned", grams: 120 },
+      { ingredientId: "lemon", grams: 1 },
+    ],
+    ingredientNotes: "Coriander, shallot",
     allergens: ["fish"],
     swapAlternativeIds: ["grilled-chicken-veggies", "shrimp-penne"],
     tags: ["high-protein"],
@@ -31,11 +39,11 @@ const menu: MealItem[] = [
     carbs: 12,
     fat: 18,
     ingredients: [
-      "Chicken breast",
-      "Broccoli",
-      "Red & yellow pepper",
-      "Olive oil",
+      { ingredientId: "chicken-breast", grams: 180 },
+      { ingredientId: "bell-pepper", grams: 80 },
+      { ingredientId: "olive-oil", grams: 10 },
     ],
+    ingredientNotes: "Broccoli florets, fresh herbs",
     allergens: [],
     swapAlternativeIds: ["buffalo-chicken", "chicken-caesar"],
     tags: ["high-protein", "low-carb"],
@@ -49,12 +57,11 @@ const menu: MealItem[] = [
     carbs: 14,
     fat: 22,
     ingredients: [
-      "Chicken breast",
-      "Romaine",
-      "Parmesan",
-      "Caesar dressing",
-      "Croutons",
+      { ingredientId: "chicken-breast", grams: 150 },
+      { ingredientId: "feta", grams: 20 },
+      { ingredientId: "olive-oil", grams: 10 },
     ],
+    ingredientNotes: "Romaine lettuce, caesar dressing, croutons",
     allergens: ["gluten", "dairy", "eggs"],
     swapAlternativeIds: ["grilled-chicken-veggies", "spinach-feta"],
   },
@@ -67,12 +74,11 @@ const menu: MealItem[] = [
     carbs: 28,
     fat: 14,
     ingredients: [
-      "Kale",
-      "Pomegranate",
-      "Lemon",
-      "Toasted seeds",
-      "Olive oil",
+      { ingredientId: "almonds", grams: 20 },
+      { ingredientId: "lemon", grams: 1 },
+      { ingredientId: "olive-oil", grams: 15 },
     ],
+    ingredientNotes: "Kale, pomegranate, toasted mixed seeds",
     allergens: [],
     swapAlternativeIds: ["spinach-feta", "chicken-caesar"],
     tags: ["vegan"],
@@ -86,11 +92,10 @@ const menu: MealItem[] = [
     carbs: 12,
     fat: 18,
     ingredients: [
-      "Chicken breast",
-      "Buffalo sauce",
-      "Iceberg lettuce",
-      "Greek yogurt drizzle",
+      { ingredientId: "chicken-breast", grams: 180 },
+      { ingredientId: "greek-yogurt", grams: 40 },
     ],
+    ingredientNotes: "Buffalo sauce, iceberg lettuce",
     allergens: ["dairy"],
     swapAlternativeIds: ["grilled-chicken-veggies", "chicken-caesar"],
     tags: ["high-protein"],
@@ -104,12 +109,12 @@ const menu: MealItem[] = [
     carbs: 14,
     fat: 26,
     ingredients: [
-      "Spinach",
-      "Feta",
-      "Walnut",
-      "Red pepper",
-      "Honey vinaigrette",
+      { ingredientId: "spinach", grams: 100 },
+      { ingredientId: "feta", grams: 50 },
+      { ingredientId: "almonds", grams: 25 },
+      { ingredientId: "bell-pepper", grams: 50 },
     ],
+    ingredientNotes: "Honey vinaigrette",
     allergens: ["dairy", "nuts"],
     swapAlternativeIds: ["kale-pomegranate", "chicken-caesar"],
     tags: ["vegetarian"],
@@ -123,13 +128,11 @@ const menu: MealItem[] = [
     carbs: 52,
     fat: 12,
     ingredients: [
-      "Penne",
-      "Shrimp",
-      "Tomato",
-      "Garlic",
-      "Parmesan",
-      "Basil",
+      { ingredientId: "whole-wheat-pasta", grams: 100 },
+      { ingredientId: "shrimp", grams: 120 },
+      { ingredientId: "tomato", grams: 80 },
     ],
+    ingredientNotes: "Garlic, parmesan, fresh basil",
     allergens: ["gluten", "shellfish", "dairy"],
     swapAlternativeIds: ["grilled-chicken-veggies", "tuna-rice"],
   },
@@ -142,12 +145,11 @@ const menu: MealItem[] = [
     carbs: 14,
     fat: 24,
     ingredients: [
-      "Atlantic salmon",
-      "Asparagus",
-      "Lemon",
-      "Olive oil",
-      "Black pepper",
+      { ingredientId: "salmon-fillet", grams: 150 },
+      { ingredientId: "lemon", grams: 1 },
+      { ingredientId: "olive-oil", grams: 10 },
     ],
+    ingredientNotes: "Asparagus, cracked black pepper",
     allergens: ["fish"],
     swapAlternativeIds: ["grilled-chicken-veggies", "tuna-rice"],
     tags: ["high-protein", "low-carb"],
@@ -161,12 +163,11 @@ const menu: MealItem[] = [
     carbs: 48,
     fat: 12,
     ingredients: [
-      "Quinoa",
-      "Chickpea",
-      "Roasted pepper",
-      "Cucumber",
-      "Tahini",
+      { ingredientId: "quinoa", grams: 80 },
+      { ingredientId: "cucumber", grams: 60 },
+      { ingredientId: "bell-pepper", grams: 40 },
     ],
+    ingredientNotes: "Chickpeas, tahini, roasted pepper",
     allergens: ["sesame"],
     swapAlternativeIds: ["kale-pomegranate", "spinach-feta"],
     tags: ["vegan", "high-fiber"],
@@ -180,12 +181,10 @@ const menu: MealItem[] = [
     carbs: 28,
     fat: 18,
     ingredients: [
-      "Lean beef",
-      "Bell pepper",
-      "Broccoli",
-      "Ginger",
-      "Soy sauce",
+      { ingredientId: "beef-sirloin", grams: 150 },
+      { ingredientId: "bell-pepper", grams: 60 },
     ],
+    ingredientNotes: "Broccoli, ginger, soy sauce",
     allergens: ["soy", "gluten"],
     swapAlternativeIds: ["grilled-chicken-veggies", "buffalo-chicken"],
     tags: ["high-protein"],
@@ -202,25 +201,60 @@ const mainIds = [
 ]
 const snackIds = ["kale-pomegranate", "spinach-feta"]
 
-function pickRotating(ids: string[], offset: number): string {
-  return ids[offset % ids.length]!
+/**
+ * Take `count` distinct items from `ids` starting at `offset`, wrapping
+ * around. Returns fewer items if the pool is smaller than `count`.
+ */
+function pickRotatingN(
+  ids: string[],
+  offset: number,
+  count: number
+): string[] {
+  const n = Math.min(count, ids.length)
+  const picks: string[] = []
+  for (let i = 0; i < n; i++) {
+    picks.push(ids[(offset + i) % ids.length]!)
+  }
+  return picks
 }
 
-function buildPlanMenu(
-  durationDays: number,
-  mealsPerDay: number,
-  includesSnack: boolean
-): { day: number; slot: MealSlot; mealId: string }[] {
-  const entries: { day: number; slot: MealSlot; mealId: string }[] = []
-  for (let day = 1; day <= durationDays; day++) {
-    const slots: MealSlot[] = []
-    if (mealsPerDay >= 3) slots.push("breakfast")
-    slots.push("lunch")
-    if (mealsPerDay >= 2) slots.push("dinner")
-    if (mealsPerDay >= 4) slots.push("snack")
-    if (includesSnack && !slots.includes("snack")) slots.push("snack")
+// Default options per slot — gives the auto-picker room to vary across
+// customers, and the owner room to swap. Falls back to the pool size when
+// the pool is smaller than the target.
+const OPTIONS_PER_SLOT: Record<MealSlot, number> = {
+  breakfast: 2,
+  lunch: 3,
+  extra: 3,
+  dinner: 2,
+  snack: 2,
+}
 
-    for (const slot of slots) {
+/**
+ * Build a rolling kitchen schedule. Seeded from a fixed anchor date so
+ * demo content is reproducible across reloads. Real owners would edit this
+ * via the Schedule page.
+ */
+function buildSchedule(
+  anchorIso: string,
+  pastDays: number,
+  futureDays: number
+): ScheduleEntry[] {
+  const anchor = new Date(`${anchorIso}T00:00:00Z`)
+  const entries: ScheduleEntry[] = []
+  const allSlots: MealSlot[] = [
+    "breakfast",
+    "lunch",
+    "extra",
+    "dinner",
+    "snack",
+  ]
+  for (let offset = -pastDays; offset <= futureDays; offset++) {
+    const d = new Date(anchor)
+    d.setUTCDate(d.getUTCDate() + offset)
+    const date = d.toISOString().slice(0, 10)
+    for (const slot of allSlots) {
+      // "extra" pulls from the mains pool — it's an extra portion of the
+      // day's mains, not an extra snack — so we have room for 3 options.
       const pool =
         slot === "breakfast"
           ? breakfastIds
@@ -228,14 +262,23 @@ function buildPlanMenu(
             ? snackIds
             : mainIds
       entries.push({
-        day,
+        date,
         slot,
-        mealId: pickRotating(pool, day - 1 + slots.indexOf(slot)),
+        optionIds: pickRotatingN(
+          pool,
+          offset + allSlots.indexOf(slot),
+          OPTIONS_PER_SLOT[slot]
+        ),
       })
     }
   }
   return entries
 }
+
+// Anchor at today (per /currentDate context in CLAUDE.md). 7 days back so
+// past deliveries still resolve cleanly; 30 days forward = the kitchen's
+// rolling planning horizon.
+const schedule = buildSchedule("2026-05-22", 7, 30)
 
 function makePackage({
   id,
@@ -244,6 +287,7 @@ function makePackage({
   mealsPerDay,
   price,
   badge,
+  customMacro,
 }: {
   id: string
   name: string
@@ -251,6 +295,7 @@ function makePackage({
   mealsPerDay: number
   price: number
   badge?: string
+  customMacro?: boolean
 }): Package {
   const slots: MealSlot[] = []
   if (mealsPerDay >= 3) slots.push("breakfast")
@@ -272,7 +317,7 @@ function makePackage({
     priceOneTime: Math.round(price * 1.1),
     priceSubscription: price,
     badge,
-    planMenu: buildPlanMenu(durationDays, mealsPerDay, true),
+    customMacro,
   }
 }
 
@@ -293,20 +338,6 @@ const packages: Package[] = [
     badge: "Most popular",
   }),
   makePackage({
-    id: "20d-4",
-    name: "Athlete — 20 day",
-    durationDays: 20,
-    mealsPerDay: 4,
-    price: 1500,
-  }),
-  makePackage({
-    id: "26d-2",
-    name: "Starter — 26 day",
-    durationDays: 26,
-    mealsPerDay: 2,
-    price: 1100,
-  }),
-  makePackage({
     id: "26d-3",
     name: "Balance — 26 day",
     durationDays: 26,
@@ -321,6 +352,15 @@ const packages: Package[] = [
     mealsPerDay: 4,
     price: 1850,
   }),
+  makePackage({
+    id: "26d-custom",
+    name: "Custom macros — 26 day",
+    durationDays: 26,
+    mealsPerDay: 4,
+    price: 2100,
+    badge: "Built for you",
+    customMacro: true,
+  }),
 ]
 
 const customers: Customer[] = [
@@ -334,6 +374,10 @@ const customers: Customer[] = [
     subscriptionType: "recurring",
     allergens: ["nuts"],
     address: "Al Jerf 2, Ajman",
+    pausedDaysUsed: 88,
+    mealNotes: {
+      "1-lunch": "Dressing on the side, please. Allergic to walnuts too.",
+    },
   },
   {
     id: "c-102",
@@ -341,10 +385,14 @@ const customers: Customer[] = [
     email: "omar.h@example.ae",
     joinedAt: "2026-02-14",
     status: "active",
-    currentPackageId: "20d-4",
+    currentPackageId: "26d-4",
     subscriptionType: "recurring",
     allergens: [],
     address: "Al Nahda, Sharjah",
+    pausedDaysUsed: 12,
+    mealNotes: {
+      "2-dinner": "Extra spicy. No onion in the sauce.",
+    },
   },
   {
     id: "c-103",
@@ -356,6 +404,7 @@ const customers: Customer[] = [
     subscriptionType: "recurring",
     allergens: ["dairy"],
     address: "Al Mowaihat, Ajman",
+    pausedDaysUsed: 42,
   },
   {
     id: "c-104",
@@ -367,6 +416,8 @@ const customers: Customer[] = [
     subscriptionType: "recurring",
     allergens: [],
     address: "Jumeirah, Dubai",
+    pausedDaysUsed: 0,
+    showLabelAs: "id",
   },
   {
     id: "c-105",
@@ -378,6 +429,7 @@ const customers: Customer[] = [
     subscriptionType: "one-time",
     allergens: ["shellfish"],
     address: "Al Rashidiya, Ajman",
+    pausedDaysUsed: 0,
   },
   {
     id: "c-106",
@@ -385,10 +437,11 @@ const customers: Customer[] = [
     email: "khalid@example.ae",
     joinedAt: "2025-12-09",
     status: "cancelled",
-    currentPackageId: "26d-2",
+    currentPackageId: "20d-2",
     subscriptionType: "recurring",
     allergens: [],
     address: "Al Qasimia, Sharjah",
+    pausedDaysUsed: 65,
   },
 ]
 
@@ -406,10 +459,10 @@ const orders: Order[] = [
   {
     id: "o-2402",
     customerId: "c-102",
-    packageId: "20d-4",
+    packageId: "26d-4",
     type: "recurring",
     createdAt: "2026-05-18",
-    total: 1500,
+    total: 1850,
     status: "upcoming",
     deliveryDate: "2026-05-22",
   },
@@ -456,20 +509,20 @@ const orders: Order[] = [
   {
     id: "o-2407",
     customerId: "c-106",
-    packageId: "26d-2",
+    packageId: "20d-2",
     type: "recurring",
     createdAt: "2026-04-30",
-    total: 1100,
+    total: 900,
     status: "cancelled",
     deliveryDate: "2026-05-02",
   },
   {
     id: "o-2408",
     customerId: "c-102",
-    packageId: "20d-4",
+    packageId: "26d-4",
     type: "recurring",
     createdAt: "2026-04-15",
-    total: 1500,
+    total: 1850,
     status: "delivered",
     deliveryDate: "2026-04-17",
   },
@@ -504,6 +557,69 @@ const notifications: NotificationPreview[] = [
   },
 ]
 
+const suppliers: Supplier[] = [
+  {
+    id: "ajman-central",
+    name: "Ajman Central Market",
+    contact: "Abdullah · +971 50 555 0142",
+  },
+  {
+    id: "al-rawabi",
+    name: "Al Rawabi Dairy",
+    contact: "Wholesale desk · +971 4 885 0440",
+  },
+  {
+    id: "spinneys-foodservice",
+    name: "Spinneys Foodservice",
+    contact: "orders@spinneys-foodservice.ae",
+  },
+]
+
+// Prices in AED. Wholesale-ish estimates; Khaled to validate next visit.
+// `stockQty` / `reorderAt` / `parLevel` are in the ingredient's base unit
+// (grams for g/kg, ml for ml/l, count for piece). Several ingredients are
+// seeded BELOW their reorder point so the dashboard surfaces them.
+const ingredients: Ingredient[] = [
+  // proteins — Ajman Central Market
+  { id: "chicken-breast", name: "Chicken breast (skinless)", unit: "kg", pricePerUnit: 30, supplierId: "ajman-central", category: "protein", stockQty: 4_200, reorderAt: 8_000, parLevel: 25_000 },
+  { id: "chicken-thigh", name: "Chicken thigh", unit: "kg", pricePerUnit: 25, supplierId: "ajman-central", category: "protein", stockQty: 12_000, reorderAt: 5_000, parLevel: 18_000 },
+  { id: "beef-mince", name: "Lean beef mince", unit: "kg", pricePerUnit: 45, supplierId: "ajman-central", category: "protein", stockQty: 1_200, reorderAt: 3_000, parLevel: 10_000 },
+  { id: "beef-sirloin", name: "Beef sirloin", unit: "kg", pricePerUnit: 75, supplierId: "ajman-central", category: "protein", stockQty: 6_500, reorderAt: 4_000, parLevel: 12_000 },
+  { id: "salmon-fillet", name: "Salmon fillet", unit: "kg", pricePerUnit: 80, supplierId: "ajman-central", category: "protein", stockQty: 2_000, reorderAt: 3_000, parLevel: 9_000 },
+  { id: "sea-bass", name: "Sea bass fillet", unit: "kg", pricePerUnit: 55, supplierId: "ajman-central", category: "protein", stockQty: 5_000, reorderAt: 2_500, parLevel: 8_000 },
+  { id: "shrimp", name: "Shrimp (large, peeled)", unit: "kg", pricePerUnit: 90, supplierId: "ajman-central", category: "protein", stockQty: 3_500, reorderAt: 2_000, parLevel: 7_000 },
+  { id: "tuna-canned", name: "Tuna in water (canned)", unit: "g", pricePerUnit: 0.022, supplierId: "spinneys-foodservice", category: "protein", stockQty: 18_000, reorderAt: 10_000, parLevel: 40_000 },
+
+  // dairy & eggs — Al Rawabi
+  { id: "egg", name: "Egg (whole)", unit: "piece", pricePerUnit: 0.85, supplierId: "al-rawabi", category: "dairy", stockQty: 90, reorderAt: 150, parLevel: 500 },
+  { id: "greek-yogurt", name: "Greek yogurt", unit: "kg", pricePerUnit: 28, supplierId: "al-rawabi", category: "dairy", stockQty: 4_000, reorderAt: 3_000, parLevel: 12_000 },
+  { id: "cottage-cheese", name: "Cottage cheese", unit: "kg", pricePerUnit: 35, supplierId: "al-rawabi", category: "dairy", stockQty: 2_200, reorderAt: 2_000, parLevel: 8_000 },
+  { id: "feta", name: "Feta cheese", unit: "kg", pricePerUnit: 50, supplierId: "al-rawabi", category: "dairy", stockQty: 800, reorderAt: 1_500, parLevel: 5_000 },
+  { id: "whole-milk", name: "Whole milk", unit: "l", pricePerUnit: 5, supplierId: "al-rawabi", category: "dairy", stockQty: 6_000, reorderAt: 4_000, parLevel: 15_000 },
+
+  // carbs — Spinneys Foodservice
+  { id: "basmati-rice", name: "Basmati rice", unit: "kg", pricePerUnit: 12, supplierId: "spinneys-foodservice", category: "carb", stockQty: 15_000, reorderAt: 8_000, parLevel: 30_000 },
+  { id: "brown-rice", name: "Brown rice", unit: "kg", pricePerUnit: 15, supplierId: "spinneys-foodservice", category: "carb", stockQty: 4_500, reorderAt: 5_000, parLevel: 18_000 },
+  { id: "quinoa", name: "Quinoa", unit: "kg", pricePerUnit: 35, supplierId: "spinneys-foodservice", category: "carb", stockQty: 1_800, reorderAt: 2_000, parLevel: 7_000 },
+  { id: "rolled-oats", name: "Rolled oats", unit: "kg", pricePerUnit: 15, supplierId: "spinneys-foodservice", category: "carb", stockQty: 6_000, reorderAt: 3_000, parLevel: 12_000 },
+  { id: "whole-wheat-pasta", name: "Whole-wheat pasta", unit: "kg", pricePerUnit: 14, supplierId: "spinneys-foodservice", category: "carb", stockQty: 3_500, reorderAt: 3_000, parLevel: 10_000 },
+  { id: "sweet-potato", name: "Sweet potato", unit: "kg", pricePerUnit: 8, supplierId: "ajman-central", category: "carb", stockQty: 4_000, reorderAt: 3_000, parLevel: 12_000 },
+
+  // fats / oils
+  { id: "olive-oil", name: "Extra-virgin olive oil", unit: "l", pricePerUnit: 35, supplierId: "spinneys-foodservice", category: "fat", stockQty: 8_000, reorderAt: 4_000, parLevel: 15_000 },
+  { id: "avocado-oil", name: "Avocado oil", unit: "l", pricePerUnit: 60, supplierId: "spinneys-foodservice", category: "fat", stockQty: 1_200, reorderAt: 2_000, parLevel: 6_000 },
+  { id: "almonds", name: "Almonds", unit: "kg", pricePerUnit: 60, supplierId: "spinneys-foodservice", category: "fat", stockQty: 1_400, reorderAt: 1_000, parLevel: 4_000 },
+
+  // veg & fruit — Ajman Central
+  { id: "spinach", name: "Spinach (fresh)", unit: "kg", pricePerUnit: 22, supplierId: "ajman-central", category: "veg", stockQty: 1_500, reorderAt: 2_000, parLevel: 6_000 },
+  { id: "tomato", name: "Tomato", unit: "kg", pricePerUnit: 10, supplierId: "ajman-central", category: "veg", stockQty: 3_500, reorderAt: 3_000, parLevel: 12_000 },
+  { id: "cucumber", name: "Cucumber", unit: "kg", pricePerUnit: 8, supplierId: "ajman-central", category: "veg", stockQty: 4_800, reorderAt: 3_000, parLevel: 10_000 },
+  { id: "bell-pepper", name: "Bell pepper", unit: "kg", pricePerUnit: 18, supplierId: "ajman-central", category: "veg", stockQty: 1_800, reorderAt: 1_500, parLevel: 6_000 },
+  { id: "onion", name: "Onion", unit: "kg", pricePerUnit: 6, supplierId: "ajman-central", category: "veg", stockQty: 7_500, reorderAt: 5_000, parLevel: 20_000 },
+  { id: "lemon", name: "Lemon", unit: "piece", pricePerUnit: 1, supplierId: "ajman-central", category: "fruit", stockQty: 40, reorderAt: 100, parLevel: 400 },
+  { id: "avocado", name: "Avocado", unit: "piece", pricePerUnit: 6, supplierId: "ajman-central", category: "fruit", stockQty: 80, reorderAt: 60, parLevel: 200 },
+]
+
 const revenueHistory = Array.from({ length: 30 }, (_, i) => {
   const day = new Date("2026-04-22T00:00:00Z")
   day.setUTCDate(day.getUTCDate() + i)
@@ -520,6 +636,7 @@ export const dietbox: Tenant = {
   id: "dietbox",
   currency: "AED",
   locale: "en-AE",
+  demoKey: "k_a3f9b2c1",
   brand: {
     name: "DietBox",
     tagline: "Fresh diet meals, cooked daily.",
@@ -547,6 +664,9 @@ export const dietbox: Tenant = {
   },
   packages,
   menu,
+  suppliers,
+  ingredients,
+  schedule,
   reviews: {
     source: "Google",
     rating: 4.4,

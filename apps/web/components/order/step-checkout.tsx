@@ -1,14 +1,23 @@
 "use client"
 
 import * as React from "react"
-import { ArrowLeft, CreditCard, Lock, MapPin, Store } from "lucide-react"
+import {
+  ArrowLeft,
+  CreditCard,
+  Lock,
+  MapPin,
+  ShieldAlert,
+  Store,
+} from "lucide-react"
 
 import { Button } from "@workspace/ui/components/button"
 import { cardVariants } from "@workspace/ui/components/card"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { ALLERGEN_LABEL, ALL_ALLERGENS } from "@/lib/allergens"
 import { formatPrice } from "@/lib/format"
-import type { Package, Tenant } from "@/lib/tenants/types"
+import type { CustomerMacroPlan } from "@/lib/macros"
+import type { Allergen, Package, Tenant } from "@/lib/tenants/types"
 
 import { AutoFillButton } from "./auto-fill-button"
 import type {
@@ -20,6 +29,8 @@ export type CheckoutForm = {
   name: string
   email: string
   address: string
+  allergens: Allergen[]
+  macroProfile: CustomerMacroPlan | null
   card: { number: string; exp: string; cvc: string }
 }
 
@@ -176,6 +187,22 @@ export function StepCheckout({
             </div>
           </section>
 
+          <section className="flex flex-col gap-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <SectionLabel>Allergens we should avoid</SectionLabel>
+              <span className="text-muted-foreground text-xs">Optional</span>
+            </div>
+            <p className="text-muted-foreground inline-flex items-start gap-1.5 text-xs">
+              <ShieldAlert className="mt-0.5 size-3.5 shrink-0" />
+              We'll auto-substitute any meal containing one of these. You can
+              change this anytime from your portal.
+            </p>
+            <AllergenPicker
+              selected={form.allergens}
+              onChange={(allergens) => onFormChange({ ...form, allergens })}
+            />
+          </section>
+
           <section className="flex flex-col gap-4">
             <SectionLabel>Payment</SectionLabel>
             <div className={cn(cardVariants({ variant: "default" }), "flex flex-col gap-3 rounded-xl p-4")}>
@@ -301,6 +328,45 @@ function FulfillmentOption({
         </span>
       </span>
     </button>
+  )
+}
+
+function AllergenPicker({
+  selected,
+  onChange,
+}: {
+  selected: Allergen[]
+  onChange: (next: Allergen[]) => void
+}) {
+  const toggle = (a: Allergen) => {
+    onChange(
+      selected.includes(a)
+        ? selected.filter((x) => x !== a)
+        : [...selected, a]
+    )
+  }
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {ALL_ALLERGENS.map((a) => {
+        const active = selected.includes(a)
+        return (
+          <button
+            key={a}
+            type="button"
+            onClick={() => toggle(a)}
+            aria-pressed={active}
+            className={cn(
+              "rounded-full border px-3 py-1 text-xs font-medium tracking-wide transition-colors",
+              active
+                ? "bg-foreground text-background border-foreground"
+                : "border-border text-muted-foreground hover:text-foreground hover:bg-muted"
+            )}
+          >
+            No {ALLERGEN_LABEL[a]}
+          </button>
+        )
+      })}
+    </div>
   )
 }
 

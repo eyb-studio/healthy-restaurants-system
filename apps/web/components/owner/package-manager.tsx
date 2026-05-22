@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Boxes, Pencil, Plus, RotateCcw } from "lucide-react"
+import { Boxes, Pencil, Plus, RotateCcw, Sparkles } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/button"
 import { cardVariants } from "@workspace/ui/components/card"
@@ -20,11 +20,21 @@ type DialogMode =
   | { kind: "create" }
   | null
 
+// Cap: 5 normal packages + 1 custom-macro package. Keeps the order step
+// readable and matches how DietBox actually merchandises their plans.
+const MAX_NORMAL_PACKAGES = 5
+const MAX_CUSTOM_PACKAGES = 1
+
 export function PackageManager() {
   const tenant = useTenant()
   const { setPackages, resetContent, hasContentOverrides } =
     useTenantContentEditor()
   const [mode, setMode] = React.useState<DialogMode>(null)
+
+  const normalCount = tenant.packages.filter((p) => !p.customMacro).length
+  const customCount = tenant.packages.filter((p) => p.customMacro).length
+  const atTotalCap =
+    normalCount >= MAX_NORMAL_PACKAGES && customCount >= MAX_CUSTOM_PACKAGES
 
   function handleSave(pkg: Package) {
     const existing = tenant.packages.findIndex((p) => p.id === pkg.id)
@@ -33,6 +43,11 @@ export function PackageManager() {
       next[existing] = pkg
       setPackages(next)
     } else {
+      // Defensive: even if the dialog somehow let a too-many-of-kind save
+      // through, refuse to persist past the cap.
+      const isCustom = Boolean(pkg.customMacro)
+      if (isCustom && customCount >= MAX_CUSTOM_PACKAGES) return
+      if (!isCustom && normalCount >= MAX_NORMAL_PACKAGES) return
       setPackages([...tenant.packages, pkg])
     }
   }
@@ -45,8 +60,9 @@ export function PackageManager() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-muted-foreground text-sm">
-          {tenant.packages.length} packages · customers pick one in Step 1 of
-          the order.
+          {normalCount}/{MAX_NORMAL_PACKAGES} normal · {customCount}/
+          {MAX_CUSTOM_PACKAGES} custom · customers pick one in Step 1 of the
+          order.
         </p>
         <div className="flex items-center gap-2">
           {hasContentOverrides ? (
@@ -55,7 +71,16 @@ export function PackageManager() {
               Reset
             </Button>
           ) : null}
-          <Button size="sm" onClick={() => setMode({ kind: "create" })}>
+          <Button
+            size="sm"
+            onClick={() => setMode({ kind: "create" })}
+            disabled={atTotalCap}
+            title={
+              atTotalCap
+                ? `Max ${MAX_NORMAL_PACKAGES} normal + ${MAX_CUSTOM_PACKAGES} custom package${MAX_CUSTOM_PACKAGES === 1 ? "" : "s"} reached`
+                : undefined
+            }
+          >
             <Plus className="size-3.5" data-icon="inline-start" />
             Add package
           </Button>
@@ -85,9 +110,20 @@ export function PackageManager() {
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex flex-col gap-1">
-                      <p className="text-sm font-medium tracking-tight">
-                        {pkg.name}
-                      </p>
+                      <div className="flex items-center gap-1.5">
+                        <p className="text-sm font-medium tracking-tight">
+                          {pkg.name}
+                        </p>
+                        {pkg.customMacro ? (
+                          <span
+                            className="text-foreground/80 inline-flex items-center gap-1 text-[10px] font-medium"
+                            title="Custom macro plan"
+                          >
+                            <Sparkles className="size-3" />
+                            Macro
+                          </span>
+                        ) : null}
+                      </div>
                       <p className="text-muted-foreground text-xs">
                         {pkg.durationDays} days · {pkg.mealsPerDay} meals
                         {pkg.includesSnack ? " + snack" : ""} ·{" "}
@@ -141,7 +177,10 @@ export function PackageManager() {
           if (!open) setMode(null)
         }}
         mode={mode}
-        menu={tenant.menu}
+        normalSlotsTaken={normalCount}
+        customSlotsTaken={customCount}
+        maxNormal={MAX_NORMAL_PACKAGES}
+        maxCustom={MAX_CUSTOM_PACKAGES}
         onSave={handleSave}
         onDelete={handleDelete}
       />

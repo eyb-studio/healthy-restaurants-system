@@ -3,7 +3,13 @@ import {
   resolveMeals as resolveMealsBase,
 } from "@/components/order/utils"
 import type { MealEntry } from "@/components/order/utils"
-import type { MealItem, Package } from "@/lib/tenants/types"
+import type {
+  Customer,
+  Ingredient,
+  MealItem,
+  Package,
+  ScheduleEntry,
+} from "@/lib/tenants/types"
 
 export type SubscriptionStatus = "active" | "paused" | "cancelled"
 
@@ -36,17 +42,90 @@ export function nextDeliveryOffset(skipped: boolean): number {
 export function resolveDay(
   pkg: Package,
   menu: MealItem[],
-  day: number
+  schedule: ScheduleEntry[],
+  startIsoDate: string,
+  day: number,
+  ingredients: Ingredient[] = []
 ): MealEntry[] {
-  return resolveMealsBase(pkg, menu, {}).filter((entry) => entry.day === day)
+  return resolveMealsBase(
+    pkg,
+    menu,
+    schedule,
+    startIsoDate,
+    {},
+    undefined,
+    ingredients
+  ).filter((entry) => entry.day === day)
 }
 
 export function resolveDayRange(
   pkg: Package,
   menu: MealItem[],
+  schedule: ScheduleEntry[],
+  startIsoDate: string,
   startDay: number,
-  count: number
+  count: number,
+  ingredients: Ingredient[] = []
 ): MealEntry[][] {
-  const grouped = groupByDayBase(resolveMealsBase(pkg, menu, {}))
+  const grouped = groupByDayBase(
+    resolveMealsBase(
+      pkg,
+      menu,
+      schedule,
+      startIsoDate,
+      {},
+      undefined,
+      ingredients
+    )
+  )
   return grouped.slice(startDay - 1, startDay - 1 + count)
+}
+
+export type RefundBreakdown = {
+  daysElapsed: number
+  packageDays: number
+  daysRemaining: number
+  paidAmount: number
+  refundableRemainder: number
+  feePercent: number
+  deduction: number
+  refund: number
+}
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000
+
+export function computeRefund(
+  customer: Customer,
+  pkg: Package,
+  feePercent: number,
+  now: Date = new Date()
+): RefundBreakdown {
+  const joined = new Date(customer.joinedAt)
+  // For recurring subscribers, joinedAt is service-start; assume their
+  // current cycle restarts every `pkg.durationDays`. Days elapsed in the
+  // current cycle = (now - joinedAt) mod packageDays.
+  const totalDays = Math.max(
+    0,
+    Math.floor((now.getTime() - joined.getTime()) / MS_PER_DAY)
+  )
+  const packageDays = Math.max(1, pkg.durationDays)
+  const rawElapsed = totalDays % packageDays
+  const daysElapsed = Math.min(packageDays, Math.max(0, rawElapsed))
+  const daysRemaining = packageDays - daysElapsed
+
+  const paidAmount = pkg.priceSubscription
+  const refundableRemainder = (paidAmount / packageDays) * daysRemaining
+  const refund = refundableRemainder * (1 - feePercent / 100)
+  const deduction = refundableRemainder - refund
+
+  return {
+    daysElapsed,
+    packageDays,
+    daysRemaining,
+    paidAmount,
+    refundableRemainder,
+    feePercent,
+    deduction,
+    refund,
+  }
 }

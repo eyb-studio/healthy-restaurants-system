@@ -2,7 +2,14 @@
 
 import * as React from "react"
 
-import type { MealItem, Package, Tenant } from "@/lib/tenants/types"
+import type {
+  Ingredient,
+  MealItem,
+  Package,
+  ScheduleEntry,
+  Supplier,
+  Tenant,
+} from "@/lib/tenants/types"
 import {
   applyOverrides,
   loadOverrides,
@@ -26,6 +33,9 @@ type TenantContextValue = {
   openCustomize: () => void
   setMenu: (menu: MealItem[]) => void
   setPackages: (packages: Package[]) => void
+  setSuppliers: (suppliers: Supplier[]) => void
+  setIngredients: (ingredients: Ingredient[]) => void
+  setSchedule: (schedule: ScheduleEntry[]) => void
   resetContent: () => void
   hasContentOverrides: boolean
 }
@@ -111,13 +121,50 @@ export function TenantProvider({
     [tenant.id]
   )
 
+  const setSuppliers = React.useCallback(
+    (suppliers: Supplier[]) => {
+      setContentOverrides((o) => {
+        const next = { ...o, suppliers }
+        saveContentOverrides(tenant.id, next)
+        return next
+      })
+    },
+    [tenant.id]
+  )
+
+  const setIngredients = React.useCallback(
+    (ingredients: Ingredient[]) => {
+      setContentOverrides((o) => {
+        const next = { ...o, ingredients }
+        saveContentOverrides(tenant.id, next)
+        return next
+      })
+    },
+    [tenant.id]
+  )
+
+  const setSchedule = React.useCallback(
+    (schedule: ScheduleEntry[]) => {
+      setContentOverrides((o) => {
+        const next = { ...o, schedule }
+        saveContentOverrides(tenant.id, next)
+        return next
+      })
+    },
+    [tenant.id]
+  )
+
   const resetContent = React.useCallback(() => {
     setContentOverrides({})
     clearContentOverrides(tenant.id)
   }, [tenant.id])
 
   const hasContentOverrides = Boolean(
-    contentOverrides.menu || contentOverrides.packages
+    contentOverrides.menu ||
+      contentOverrides.packages ||
+      contentOverrides.suppliers ||
+      contentOverrides.ingredients ||
+      contentOverrides.schedule
   )
 
   const ctxValue = React.useMemo<TenantContextValue>(
@@ -127,6 +174,9 @@ export function TenantProvider({
       openCustomize: () => setCustomizeOpen(true),
       setMenu,
       setPackages,
+      setSuppliers,
+      setIngredients,
+      setSchedule,
       resetContent,
       hasContentOverrides,
     }),
@@ -135,6 +185,9 @@ export function TenantProvider({
       isPlaceholder,
       setMenu,
       setPackages,
+      setSuppliers,
+      setIngredients,
+      setSchedule,
       resetContent,
       hasContentOverrides,
     ]
@@ -181,6 +234,9 @@ export function useTenantCustomize(): {
 export function useTenantContentEditor(): {
   setMenu: (menu: MealItem[]) => void
   setPackages: (packages: Package[]) => void
+  setSuppliers: (suppliers: Supplier[]) => void
+  setIngredients: (ingredients: Ingredient[]) => void
+  setSchedule: (schedule: ScheduleEntry[]) => void
   resetContent: () => void
   hasContentOverrides: boolean
 } {
@@ -193,6 +249,9 @@ export function useTenantContentEditor(): {
   return {
     setMenu: ctx.setMenu,
     setPackages: ctx.setPackages,
+    setSuppliers: ctx.setSuppliers,
+    setIngredients: ctx.setIngredients,
+    setSchedule: ctx.setSchedule,
     resetContent: ctx.resetContent,
     hasContentOverrides: ctx.hasContentOverrides,
   }

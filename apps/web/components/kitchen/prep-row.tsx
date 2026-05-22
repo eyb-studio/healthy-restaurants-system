@@ -2,27 +2,52 @@
 
 import * as React from "react"
 import Image from "next/image"
-import { AlertTriangle, ChevronDown, RefreshCcw } from "lucide-react"
+import Link from "next/link"
+import {
+  AlertTriangle,
+  Check,
+  ChevronDown,
+  MessageSquareText,
+  Printer,
+  RefreshCcw,
+} from "lucide-react"
 
 import { Badge } from "@workspace/ui/components/badge"
+import { Button } from "@workspace/ui/components/button"
 import { cardVariants } from "@workspace/ui/components/card"
 import { cn } from "@workspace/ui/lib/utils"
 
-import { SLOT_LABEL } from "@/components/order/utils"
-import type { MealSlot } from "@/lib/tenants/types"
+import { useTenant } from "@/components/tenant-provider"
+import { formatPrice } from "@/lib/format"
+import { formatMealIngredients, mealCost } from "@/lib/ingredients"
+import { getSlotLabel } from "@/lib/slots"
 
 import type { PrepItem } from "./utils"
 
 export function PrepRow({
   item,
   marked,
+  readOnly = false,
+  onToggleMark,
+  printHref,
 }: {
   item: PrepItem
   marked: boolean
+  readOnly?: boolean
+  onToggleMark?: () => void
+  printHref?: string
 }) {
+  const tenant = useTenant()
   const [open, setOpen] = React.useState(false)
+  const ingredientsLine = formatMealIngredients(item.meal, tenant.ingredients)
+  const unitCost = mealCost(item.meal, tenant.ingredients)
+  const totalCost = unitCost * item.quantity
 
-  const slots = Array.from(new Set(item.customers.map((c) => c.slot)))
+  const slotLabels = Array.from(
+    new Set(
+      item.customers.map((c) => getSlotLabel(c.slotIndex, c.totalSlots))
+    )
+  )
   const hasConflict = item.customers.some(
     (c) => c.conflictingAllergens.length > 0
   )
@@ -76,16 +101,46 @@ export function PrepRow({
             ) : null}
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            {slots.map((slot) => (
-              <SlotChip key={slot} slot={slot} />
+            {slotLabels.map((label) => (
+              <SlotChip key={label} label={label} />
             ))}
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2">
           <span className="text-foreground text-2xl font-medium tabular-nums md:text-3xl">
             ×{item.quantity}
           </span>
+          {printHref ? (
+            <Button
+              asChild
+              size="icon"
+              variant="ghost"
+              aria-label={`Print ${item.quantity} ${item.meal.name} labels`}
+              title={`Print ${item.quantity} labels`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <Link href={printHref}>
+                <Printer className="size-4" />
+              </Link>
+            </Button>
+          ) : null}
+          {onToggleMark ? (
+            <Button
+              size="icon"
+              variant={marked ? "default" : "outline"}
+              aria-pressed={marked}
+              aria-label={marked ? "Mark as not prepared" : "Mark as prepared"}
+              title={marked ? "Mark as not prepared" : "Mark as prepared"}
+              disabled={readOnly}
+              onClick={(e) => {
+                e.stopPropagation()
+                onToggleMark()
+              }}
+            >
+              <Check className="size-4" />
+            </Button>
+          ) : null}
           <ChevronDown
             className={cn(
               "text-muted-foreground size-4 transition-transform",
@@ -101,6 +156,20 @@ export function PrepRow({
             <span className="tabular-nums">{item.meal.kcal} kcal</span>
             <span>·</span>
             <span className="tabular-nums">{item.meal.protein}g protein</span>
+            {unitCost > 0 ? (
+              <>
+                <span>·</span>
+                <span className="tabular-nums">
+                  COGS {formatPrice(unitCost, tenant)}
+                  {item.quantity > 1 ? (
+                    <span className="text-muted-foreground/70">
+                      {" "}
+                      (×{item.quantity} = {formatPrice(totalCost, tenant)})
+                    </span>
+                  ) : null}
+                </span>
+              </>
+            ) : null}
             {item.meal.allergens.length > 0 ? (
               <>
                 <span>·</span>
@@ -115,49 +184,52 @@ export function PrepRow({
             {item.customers.map((pc, i) => (
               <li
                 key={`${pc.customer.id}-${pc.slot}-${i}`}
-                className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm"
+                className="flex flex-col gap-1 text-sm"
               >
-                <span className="font-medium">{pc.customer.name}</span>
-                <span className="text-muted-foreground text-xs tracking-wider uppercase">
-                  {SLOT_LABEL[pc.slot]}
-                </span>
-                {pc.swappedFrom ? (
-                  <span className="text-muted-foreground inline-flex items-center gap-1 text-xs">
-                    <RefreshCcw className="size-3" />
-                    swapped from {pc.swappedFrom.name}
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="font-medium">{pc.customer.name}</span>
+                  <span className="text-muted-foreground text-xs tracking-wider uppercase">
+                    {getSlotLabel(pc.slotIndex, pc.totalSlots)}
                   </span>
-                ) : null}
-                {pc.customer.allergens.length > 0 ? (
-                  <span className="ms-auto flex flex-wrap items-center gap-1">
-                    {pc.customer.allergens.map((a) => {
-                      const conflict = pc.conflictingAllergens.includes(a)
-                      return (
-                        <Badge
-                          key={a}
-                          variant="muted"
-                          className={cn(
-                            "text-[10px] capitalize",
-                            conflict &&
-                              "bg-red-500/15 text-red-700 dark:text-red-300"
-                          )}
-                        >
-                          no {a}
-                        </Badge>
-                      )
-                    })}
-                  </span>
+                  {pc.customer.allergens.length > 0 ? (
+                    <span className="ms-auto flex flex-wrap items-center gap-1">
+                      {pc.customer.allergens.map((a) => {
+                        const conflict =
+                          pc.conflictingAllergens.includes(a)
+                        return (
+                          <Badge
+                            key={a}
+                            variant="muted"
+                            className={cn(
+                              "text-[10px] capitalize",
+                              conflict &&
+                                "bg-red-500/15 text-red-700 dark:text-red-300"
+                            )}
+                          >
+                            no {a}
+                          </Badge>
+                        )
+                      })}
+                    </span>
+                  ) : null}
+                </div>
+                {pc.note ? (
+                  <p className="border-foreground/15 bg-muted/40 text-muted-foreground inline-flex items-start gap-1.5 rounded-md border-l-2 px-2 py-1 text-xs">
+                    <MessageSquareText className="text-foreground/70 mt-0.5 size-3 shrink-0" />
+                    <span className="text-foreground/90">{pc.note}</span>
+                  </p>
                 ) : null}
               </li>
             ))}
           </ul>
 
-          {item.meal.ingredients.length > 0 ? (
+          {ingredientsLine ? (
             <div className="border-border/60 mt-3 border-t pt-3">
               <p className="text-muted-foreground text-[10px] tracking-wider uppercase">
                 Ingredients
               </p>
               <p className="text-muted-foreground mt-1 text-xs">
-                {item.meal.ingredients.join(" · ")}
+                {ingredientsLine}
               </p>
             </div>
           ) : null}
@@ -167,10 +239,10 @@ export function PrepRow({
   )
 }
 
-function SlotChip({ slot }: { slot: MealSlot }) {
+function SlotChip({ label }: { label: string }) {
   return (
     <span className="bg-muted text-muted-foreground inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium tracking-wider uppercase">
-      {SLOT_LABEL[slot]}
+      {label}
     </span>
   )
 }

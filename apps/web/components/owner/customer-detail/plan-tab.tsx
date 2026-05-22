@@ -7,11 +7,14 @@ import { cardVariants } from "@workspace/ui/components/card"
 import { cn } from "@workspace/ui/lib/utils"
 
 import {
-  SLOT_LABEL,
   groupByDay,
   resolveMeals,
 } from "@/components/order/utils"
 import { formatPrice } from "@/lib/format"
+import { mealCost } from "@/lib/ingredients"
+import { addIsoDays, todayIso } from "@/lib/schedule"
+import { getSlotLabelForPackage } from "@/lib/slots"
+import { getPolicy } from "@/lib/tenants/policy"
 import type { Customer, Package, Tenant } from "@/lib/tenants/types"
 
 export function PlanTab({
@@ -23,7 +26,22 @@ export function PlanTab({
   customer: Customer
   pkg: Package
 }) {
-  const allDays = groupByDay(resolveMeals(pkg, tenant.menu, {}))
+  const startIsoDate = addIsoDays(todayIso(), 1)
+  const allDays = groupByDay(
+    resolveMeals(
+      pkg,
+      tenant.menu,
+      tenant.schedule,
+      startIsoDate,
+      {},
+      {
+        id: customer.id,
+        allergens: customer.allergens,
+        macroProfile: customer.macroProfile ?? null,
+      },
+      tenant.ingredients
+    )
+  )
   const thisWeek = allDays.slice(0, 7)
   const nextDeliveryDay = thisWeek[0]
   const nextDate = new Date()
@@ -35,13 +53,14 @@ export function PlanTab({
         <PackageSummary tenant={tenant} pkg={pkg} customer={customer} />
         <NextDelivery
           tenant={tenant}
+          pkg={pkg}
           date={nextDate}
           dayEntries={nextDeliveryDay}
           address={customer.address}
         />
       </div>
 
-      <ThisWeek tenant={tenant} thisWeek={thisWeek} />
+      <ThisWeek tenant={tenant} pkg={pkg} thisWeek={thisWeek} />
     </div>
   )
 }
@@ -89,18 +108,58 @@ function PackageSummary({
             {customer.subscriptionType === "recurring" ? "Recurring" : "One-time"}
           </span>
         </div>
+        <PauseHistory tenant={tenant} customer={customer} />
       </div>
     </section>
   )
 }
 
+function PauseHistory({
+  tenant,
+  customer,
+}: {
+  tenant: Tenant
+  customer: Customer
+}) {
+  const { pauseCapDays } = getPolicy(tenant)
+  const used = customer.pausedDaysUsed
+  const remaining = Math.max(0, pauseCapDays - used)
+  const capped = remaining <= 0
+  return (
+    <div className="col-span-2 flex min-w-0 flex-col gap-0.5">
+      <span className="text-muted-foreground text-[10px] tracking-wider uppercase">
+        Pause history
+      </span>
+      <span
+        className={cn(
+          "font-medium tabular-nums",
+          capped ? "text-destructive" : "text-foreground"
+        )}
+      >
+        {used} / {pauseCapDays} days used
+        {capped ? (
+          <span className="text-destructive ms-2 text-xs font-normal">
+            · cap reached
+          </span>
+        ) : (
+          <span className="text-muted-foreground ms-2 text-xs font-normal">
+            · {remaining} remaining
+          </span>
+        )}
+      </span>
+    </div>
+  )
+}
+
 function NextDelivery({
   tenant,
+  pkg,
   date,
   dayEntries,
   address,
 }: {
   tenant: Tenant
+  pkg: Package
   date: Date
   dayEntries: ReturnType<typeof groupByDay>[number] | undefined
   address: string
@@ -147,14 +206,32 @@ function NextDelivery({
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-muted-foreground text-[9px] tracking-wider uppercase">
-                  {SLOT_LABEL[entry.slot]}
+                  {getSlotLabelForPackage(pkg, entry.slot)}
+                  {entry.portion &&
+                  entry.portion.assignment.tier !== "standard" ? (
+                    <span className="text-foreground/80 ms-1.5">
+                      · {entry.portion.assignment.tier}
+                    </span>
+                  ) : null}
+                  {entry.portion &&
+                  entry.portion.assignment.proteinBoost !== "none" ? (
+                    <span className="text-foreground/80 ms-1">
+                      +{entry.portion.proteinBoostGrams}gP
+                    </span>
+                  ) : null}
+                  {entry.portion &&
+                  entry.portion.assignment.carbBoost !== "none" ? (
+                    <span className="text-foreground/80 ms-1">
+                      +{entry.portion.carbBoostGrams}gC
+                    </span>
+                  ) : null}
                 </p>
                 <p className="line-clamp-1 text-xs font-medium tracking-tight">
                   {entry.meal.name}
                 </p>
               </div>
               <span className="text-muted-foreground shrink-0 text-[10px] tabular-nums">
-                {entry.meal.kcal} kcal
+                {entry.portion?.macros.kcal ?? entry.meal.kcal} kcal
               </span>
             </li>
           ))}
@@ -166,9 +243,11 @@ function NextDelivery({
 
 function ThisWeek({
   tenant,
+  pkg,
   thisWeek,
 }: {
   tenant: Tenant
+  pkg: Package
   thisWeek: ReturnType<typeof groupByDay>
 }) {
   return (
@@ -223,15 +302,39 @@ function ThisWeek({
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="text-muted-foreground text-[9px] tracking-wider uppercase">
-                        {SLOT_LABEL[entry.slot]}
+                        {getSlotLabelForPackage(pkg, entry.slot)}
+                        {entry.portion &&
+                        entry.portion.assignment.tier !== "standard" ? (
+                          <span className="text-foreground/80 ms-1.5">
+                            · {entry.portion.assignment.tier}
+                          </span>
+                        ) : null}
+                        {entry.portion &&
+                        entry.portion.assignment.proteinBoost !== "none" ? (
+                          <span className="text-foreground/80 ms-1">
+                            +{entry.portion.proteinBoostGrams}gP
+                          </span>
+                        ) : null}
+                        {entry.portion &&
+                        entry.portion.assignment.carbBoost !== "none" ? (
+                          <span className="text-foreground/80 ms-1">
+                            +{entry.portion.carbBoostGrams}gC
+                          </span>
+                        ) : null}
                       </p>
                       <p className="line-clamp-1 text-xs font-medium tracking-tight">
                         {entry.meal.name}
                       </p>
                     </div>
-                    <span className="text-muted-foreground shrink-0 text-[10px] tabular-nums">
-                      {entry.meal.kcal}
-                    </span>
+                    <div className="text-muted-foreground flex shrink-0 flex-col items-end text-[10px] tabular-nums leading-tight">
+                      <span>{entry.portion?.macros.kcal ?? entry.meal.kcal} kcal</span>
+                      <span>
+                        {formatPrice(
+                          mealCost(entry.meal, tenant.ingredients),
+                          tenant
+                        )}
+                      </span>
+                    </div>
                   </li>
                 ))}
               </ul>

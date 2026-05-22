@@ -2,13 +2,11 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { ArrowLeft, PauseCircle, RotateCcw } from "lucide-react"
+import { ArrowLeft } from "lucide-react"
 
 import { cardVariants } from "@workspace/ui/components/card"
 import { cn } from "@workspace/ui/lib/utils"
 
-import { DisabledAction } from "@/components/owner/disabled-action"
-import { OwnerNav } from "@/components/owner/nav"
 import type { Customer, Package, Tenant } from "@/lib/tenants/types"
 
 import { BillingTab } from "./billing-tab"
@@ -35,33 +33,29 @@ export function CustomerDetail({
   const [tab, setTab] = React.useState<TabKey>("plan")
 
   return (
-    <div className="bg-background text-foreground flex min-h-svh flex-col">
-      <OwnerNav tenant={tenant} />
+    <main className="mx-auto flex w-full max-w-7xl flex-col gap-8 overflow-x-hidden px-4 py-8 sm:px-6 md:px-10 md:py-10">
+      <Link
+        href={`/${tenant.id}/orders`}
+        className="text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1.5 text-xs font-medium tracking-wide transition-colors"
+      >
+        <ArrowLeft className="size-3.5" />
+        Back to orders
+      </Link>
 
-      <main className="mx-auto flex w-full max-w-7xl flex-col gap-8 overflow-x-hidden px-4 py-8 sm:px-6 md:px-10 md:py-10">
-        <Link
-          href={`/${tenant.id}/dashboard`}
-          className="text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1.5 text-xs font-medium tracking-wide transition-colors"
-        >
-          <ArrowLeft className="size-3.5" />
-          Back to dashboard
-        </Link>
+      <Header tenant={tenant} customer={customer} pkg={pkg} />
 
-        <Header tenant={tenant} customer={customer} pkg={pkg} />
+      <TabBar active={tab} onChange={setTab} />
 
-        <TabBar active={tab} onChange={setTab} />
-
-        {tab === "plan" ? (
-          <PlanTab tenant={tenant} customer={customer} pkg={pkg} />
-        ) : null}
-        {tab === "orders" ? (
-          <OrdersTab tenant={tenant} customer={customer} />
-        ) : null}
-        {tab === "billing" ? (
-          <BillingTab tenant={tenant} customer={customer} pkg={pkg} />
-        ) : null}
-      </main>
-    </div>
+      {tab === "plan" ? (
+        <PlanTab tenant={tenant} customer={customer} pkg={pkg} />
+      ) : null}
+      {tab === "orders" ? (
+        <OrdersTab tenant={tenant} customer={customer} />
+      ) : null}
+      {tab === "billing" ? (
+        <BillingTab tenant={tenant} customer={customer} pkg={pkg} />
+      ) : null}
+    </main>
   )
 }
 
@@ -97,39 +91,26 @@ function Header({
         "flex min-w-0 flex-col gap-5 p-5 md:p-6"
       )}
     >
-      <div className="flex flex-col gap-5 md:flex-row md:items-start md:justify-between">
-        <div className="flex min-w-0 items-start gap-4">
-          <span
-            aria-hidden
-            className="bg-muted text-foreground inline-flex size-12 shrink-0 items-center justify-center rounded-full text-sm font-semibold tracking-wide md:size-14 md:text-base"
-          >
-            {initials}
-          </span>
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-medium tracking-tight md:text-3xl">
-                {customer.name}
-              </h1>
-              <StatusPill status={customer.status} />
-            </div>
-            <p className="text-muted-foreground truncate text-sm">
-              {customer.email} · joined {joined}
-            </p>
-            <p className="text-muted-foreground truncate text-xs">
-              {customer.address}
-            </p>
+      <div className="flex min-w-0 items-start gap-4">
+        <span
+          aria-hidden
+          className="bg-muted text-foreground inline-flex size-12 shrink-0 items-center justify-center rounded-full text-sm font-semibold tracking-wide md:size-14 md:text-base"
+        >
+          {initials}
+        </span>
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-medium tracking-tight md:text-3xl">
+              {customer.name}
+            </h1>
+            <StatusPill status={customer.status} />
           </div>
-        </div>
-
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-          <DisabledAction variant="outline" size="sm">
-            <PauseCircle className="size-3.5" data-icon="inline-start" />
-            Pause subscription
-          </DisabledAction>
-          <DisabledAction variant="outline" size="sm">
-            <RotateCcw className="size-3.5" data-icon="inline-start" />
-            Issue refund
-          </DisabledAction>
+          <p className="text-muted-foreground truncate text-sm">
+            {customer.email} · joined {joined}
+          </p>
+          <p className="text-muted-foreground truncate text-xs">
+            {customer.address}
+          </p>
         </div>
       </div>
 

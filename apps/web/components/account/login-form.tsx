@@ -11,6 +11,7 @@ import { cardVariants } from "@workspace/ui/components/card"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { AutoFillButton } from "@/components/order/auto-fill-button"
+import { PanelToggle } from "@/components/panel-toggle"
 import type { Tenant } from "@/lib/tenants/types"
 
 export function LoginForm({
@@ -56,6 +57,7 @@ export function LoginForm({
               {tenant.brand.name}
             </span>
           </Link>
+          <PanelToggle />
         </div>
       </header>
 

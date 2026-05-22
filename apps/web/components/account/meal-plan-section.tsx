@@ -7,6 +7,7 @@ import {
   CalendarOff,
   ChevronRight,
   Lock,
+  MessageSquareText,
   PencilLine,
 } from "lucide-react"
 
@@ -17,35 +18,45 @@ import { cn } from "@workspace/ui/lib/utils"
 import {
   groupByDay,
   resolveMeals,
-  SLOT_LABEL,
 } from "@/components/order/utils"
 import type { OrderOverride } from "@/components/order/utils"
-import type { Package, Tenant } from "@/lib/tenants/types"
+import type { CustomerMacroPlan } from "@/lib/macros"
+import { todayIso } from "@/lib/schedule"
+import { getSlotLabelForPackage } from "@/lib/slots"
+import { getPolicy } from "@/lib/tenants/policy"
+import type { Allergen, Customer, Package, Tenant } from "@/lib/tenants/types"
 
 import { DayDetailDialog } from "./day-detail-dialog"
 import { addDays, formatShortDate } from "./utils"
 import type { SubscriptionStatus } from "./utils"
 
-const LOCK_WINDOW_DAYS = 7
 const WEEKS_SHOWN = 3
 const DAYS_SHOWN = WEEKS_SHOWN * 7
 
 export function MealPlanSection({
   tenant,
   pkg,
+  customer,
   status,
   skipped,
+  allergens,
+  macroProfile,
 }: {
   tenant: Tenant
   pkg: Package
+  customer: Customer
   status: SubscriptionStatus
   skipped: boolean
+  allergens: Allergen[]
+  macroProfile: CustomerMacroPlan | null
 }) {
+  const { swapLockHours } = getPolicy(tenant)
   const startDay = skipped ? 8 : 1
 
   const [mealOverrides, setMealOverrides] = React.useState<
     Record<number, string>
   >({})
+  const [mealNotes, setMealNotes] = React.useState<Record<number, string>>({})
   const [activeWeek, setActiveWeek] = React.useState(1)
   const [activeDayNumber, setActiveDayNumber] = React.useState<number | null>(
     null
@@ -56,13 +67,43 @@ export function MealPlanSection({
     for (const [index, mealId] of Object.entries(mealOverrides)) {
       obj[Number(index)] = { swappedMealId: mealId }
     }
+    for (const [index, note] of Object.entries(mealNotes)) {
+      const i = Number(index)
+      obj[i] = { ...obj[i], note }
+    }
     return obj
-  }, [mealOverrides])
+  }, [mealOverrides, mealNotes])
 
+  const startIsoDate = React.useMemo(() => todayIso(), [])
   const visibleDays = React.useMemo(() => {
-    const all = groupByDay(resolveMeals(pkg, tenant.menu, overrideRecord))
+    const all = groupByDay(
+      resolveMeals(
+        pkg,
+        tenant.menu,
+        tenant.schedule,
+        startIsoDate,
+        overrideRecord,
+        {
+          id: customer.id,
+          allergens,
+          macroProfile,
+        },
+        tenant.ingredients
+      )
+    )
     return all.slice(startDay - 1, startDay - 1 + DAYS_SHOWN)
-  }, [pkg, tenant.menu, overrideRecord, startDay])
+  }, [
+    pkg,
+    tenant.menu,
+    tenant.schedule,
+    tenant.ingredients,
+    startIsoDate,
+    overrideRecord,
+    startDay,
+    customer.id,
+    allergens,
+    macroProfile,
+  ])
 
   const weekDays = visibleDays.slice(
     (activeWeek - 1) * 7,
@@ -107,7 +148,9 @@ export function MealPlanSection({
   const activeFirst = activeEntries[0]
   const activeOffset = activeFirst ? activeFirst.day : 0
   const activeDate = activeFirst ? addDays(new Date(), activeOffset) : null
-  const activeLocked = activeFirst ? activeOffset < LOCK_WINDOW_DAYS : false
+  const activeLocked = activeFirst
+    ? activeOffset * 24 < swapLockHours
+    : false
 
   const handleSwap = (index: number, mealId: string) => {
     setMealOverrides((prev) => ({ ...prev, [index]: mealId }))
@@ -116,6 +159,18 @@ export function MealPlanSection({
     setMealOverrides((prev) => {
       const next = { ...prev }
       delete next[index]
+      return next
+    })
+  }
+  const handleSaveNote = (index: number, note: string) => {
+    const trimmed = note.trim()
+    setMealNotes((prev) => {
+      const next = { ...prev }
+      if (trimmed) {
+        next[index] = trimmed
+      } else {
+        delete next[index]
+      }
       return next
     })
   }
@@ -136,7 +191,7 @@ export function MealPlanSection({
             {skipped ? "Your plan resumes here" : "Tap a day to view or edit"}
           </h2>
           <span className="text-muted-foreground text-xs">
-            Meals lock {LOCK_WINDOW_DAYS} days before delivery.
+            Meals lock {swapLockHours} hours before delivery.
           </span>
         </div>
       </header>
@@ -187,7 +242,7 @@ export function MealPlanSection({
           const first = dayEntries[0]!
           const planDay = first.day
           const date = addDays(new Date(), planDay)
-          const locked = planDay < LOCK_WINDOW_DAYS
+          const locked = planDay * 24 < swapLockHours
 
           return (
             <li key={planDay}>
@@ -226,14 +281,38 @@ export function MealPlanSection({
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="text-muted-foreground text-[9px] tracking-wider uppercase">
-                          {SLOT_LABEL[entry.slot]}
+                          {getSlotLabelForPackage(pkg, entry.slot)}
+                          {entry.portion &&
+                          entry.portion.assignment.tier !== "standard" ? (
+                            <span className="text-foreground/90 ms-1.5">
+                              · {entry.portion.assignment.tier}
+                            </span>
+                          ) : null}
+                          {entry.portion &&
+                          entry.portion.assignment.proteinBoost !== "none" ? (
+                            <span className="text-foreground/90 ms-1">
+                              +{entry.portion.proteinBoostGrams}gP
+                            </span>
+                          ) : null}
+                          {entry.portion &&
+                          entry.portion.assignment.carbBoost !== "none" ? (
+                            <span className="text-foreground/90 ms-1">
+                              +{entry.portion.carbBoostGrams}gC
+                            </span>
+                          ) : null}
                         </p>
                         <p className="line-clamp-1 text-xs font-medium tracking-tight">
                           {entry.meal.name}
                         </p>
                       </div>
+                      {entry.note ? (
+                        <MessageSquareText
+                          className="text-muted-foreground/70 size-3 shrink-0"
+                          aria-label="Note attached"
+                        />
+                      ) : null}
                       <span className="text-muted-foreground shrink-0 text-[10px] tabular-nums">
-                        {entry.meal.kcal}
+                        {entry.portion?.macros.kcal ?? entry.meal.kcal}
                       </span>
                     </li>
                   ))}
@@ -256,13 +335,14 @@ export function MealPlanSection({
         tenant={tenant}
         date={activeDate}
         dayEntries={activeEntries}
+        mealSlots={pkg.mealSlots}
+        allergens={allergens}
         locked={activeLocked}
         mealOverrides={mealOverrides}
         onSwapMeal={handleSwap}
         onResetMeal={handleResetMeal}
-        unlockDate={
-          activeLocked ? addDays(new Date(), LOCK_WINDOW_DAYS) : undefined
-        }
+        onSaveNote={handleSaveNote}
+        swapLockHours={swapLockHours}
       />
     </section>
   )

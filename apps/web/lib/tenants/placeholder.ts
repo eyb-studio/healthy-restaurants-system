@@ -5,6 +5,7 @@ import type {
   NotificationPreview,
   Order,
   Package,
+  ScheduleEntry,
   Tenant,
 } from "./types"
 
@@ -17,7 +18,8 @@ const menu: MealItem[] = [
     protein: 14,
     carbs: 38,
     fat: 12,
-    ingredients: ["Mixed greens", "Quinoa", "Roasted veggies", "Tahini"],
+    ingredients: [],
+    ingredientNotes: "Mixed greens, quinoa, roasted veggies, tahini",
     allergens: ["sesame"],
     swapAlternativeIds: ["med-quinoa", "lemon-chicken"],
     tags: ["vegan"],
@@ -30,7 +32,8 @@ const menu: MealItem[] = [
     protein: 16,
     carbs: 34,
     fat: 18,
-    ingredients: ["Quinoa", "Spinach", "Feta", "Walnuts", "Honey"],
+    ingredients: [],
+    ingredientNotes: "Quinoa, spinach, feta, walnuts, honey",
     allergens: ["dairy", "nuts"],
     swapAlternativeIds: ["veggie-bowl", "lemon-chicken"],
     tags: ["vegetarian"],
@@ -43,7 +46,8 @@ const menu: MealItem[] = [
     protein: 46,
     carbs: 12,
     fat: 18,
-    ingredients: ["Chicken breast", "Lemon", "Herbs", "Broccoli"],
+    ingredients: [],
+    ingredientNotes: "Chicken breast, lemon, herbs, broccoli",
     allergens: [],
     swapAlternativeIds: ["spicy-wrap", "salmon-plate"],
     tags: ["high-protein", "low-carb"],
@@ -56,7 +60,8 @@ const menu: MealItem[] = [
     protein: 38,
     carbs: 14,
     fat: 26,
-    ingredients: ["Salmon", "Asparagus", "Lemon", "Olive oil"],
+    ingredients: [],
+    ingredientNotes: "Salmon, asparagus, lemon, olive oil",
     allergens: ["fish"],
     swapAlternativeIds: ["lemon-chicken", "lean-beef"],
     tags: ["high-protein", "omega-3"],
@@ -69,7 +74,8 @@ const menu: MealItem[] = [
     protein: 32,
     carbs: 16,
     fat: 22,
-    ingredients: ["Chicken", "Romaine", "Parmesan", "Light dressing"],
+    ingredients: [],
+    ingredientNotes: "Chicken, romaine, parmesan, light dressing",
     allergens: ["dairy", "eggs", "gluten"],
     swapAlternativeIds: ["lemon-chicken", "spicy-wrap"],
   },
@@ -81,7 +87,8 @@ const menu: MealItem[] = [
     protein: 36,
     carbs: 32,
     fat: 16,
-    ingredients: ["Chicken", "Whole-wheat wrap", "Yogurt", "Hot sauce"],
+    ingredients: [],
+    ingredientNotes: "Chicken, whole-wheat wrap, yogurt, hot sauce",
     allergens: ["gluten", "dairy"],
     swapAlternativeIds: ["lemon-chicken", "garden-caesar"],
     tags: ["high-protein"],
@@ -94,7 +101,8 @@ const menu: MealItem[] = [
     protein: 42,
     carbs: 28,
     fat: 18,
-    ingredients: ["Lean beef", "Peppers", "Ginger", "Soy sauce"],
+    ingredients: [],
+    ingredientNotes: "Lean beef, peppers, ginger, soy sauce",
     allergens: ["soy", "gluten"],
     swapAlternativeIds: ["salmon-plate", "lemon-chicken"],
     tags: ["high-protein"],
@@ -107,7 +115,8 @@ const menu: MealItem[] = [
     protein: 8,
     carbs: 24,
     fat: 12,
-    ingredients: ["Berries", "Almonds", "Greek yogurt"],
+    ingredients: [],
+    ingredientNotes: "Berries, almonds, Greek yogurt",
     allergens: ["nuts", "dairy"],
     swapAlternativeIds: ["veggie-bowl", "med-quinoa"],
     tags: ["snack"],
@@ -124,22 +133,47 @@ const mainIds = [
 ]
 const snackIds = ["berry-snack", "veggie-bowl"]
 
-function pickRotating(ids: string[], offset: number): string {
-  return ids[offset % ids.length]!
+function pickRotatingN(
+  ids: string[],
+  offset: number,
+  count: number
+): string[] {
+  const n = Math.min(count, ids.length)
+  const picks: string[] = []
+  for (let i = 0; i < n; i++) {
+    picks.push(ids[(offset + i) % ids.length]!)
+  }
+  return picks
 }
 
-function buildPlanMenu(
-  durationDays: number,
-  mealsPerDay: number
-): { day: number; slot: MealSlot; mealId: string }[] {
-  const entries: { day: number; slot: MealSlot; mealId: string }[] = []
-  for (let day = 1; day <= durationDays; day++) {
-    const slots: MealSlot[] = []
-    if (mealsPerDay >= 3) slots.push("breakfast")
-    slots.push("lunch")
-    if (mealsPerDay >= 2) slots.push("dinner")
-    slots.push("snack")
-    for (const slot of slots) {
+const OPTIONS_PER_SLOT: Record<MealSlot, number> = {
+  breakfast: 2,
+  lunch: 3,
+  extra: 3,
+  dinner: 2,
+  snack: 2,
+}
+
+function buildSchedule(
+  anchorIso: string,
+  pastDays: number,
+  futureDays: number
+): ScheduleEntry[] {
+  const anchor = new Date(`${anchorIso}T00:00:00Z`)
+  const entries: ScheduleEntry[] = []
+  const allSlots: MealSlot[] = [
+    "breakfast",
+    "lunch",
+    "extra",
+    "dinner",
+    "snack",
+  ]
+  for (let offset = -pastDays; offset <= futureDays; offset++) {
+    const d = new Date(anchor)
+    d.setUTCDate(d.getUTCDate() + offset)
+    const date = d.toISOString().slice(0, 10)
+    for (const slot of allSlots) {
+      // "extra" pulls from the mains pool so we have room for 3 options.
       const pool =
         slot === "breakfast"
           ? breakfastIds
@@ -147,14 +181,20 @@ function buildPlanMenu(
             ? snackIds
             : mainIds
       entries.push({
-        day,
+        date,
         slot,
-        mealId: pickRotating(pool, day - 1 + slots.indexOf(slot)),
+        optionIds: pickRotatingN(
+          pool,
+          offset + allSlots.indexOf(slot),
+          OPTIONS_PER_SLOT[slot]
+        ),
       })
     }
   }
   return entries
 }
+
+const schedule = buildSchedule("2026-05-22", 7, 30)
 
 function makePackage({
   id,
@@ -188,7 +228,6 @@ function makePackage({
     priceOneTime: Math.round(price * 1.12),
     priceSubscription: price,
     badge,
-    planMenu: buildPlanMenu(durationDays, mealsPerDay),
   }
 }
 
@@ -229,6 +268,7 @@ const customers: Customer[] = [
     subscriptionType: "recurring",
     allergens: ["nuts"],
     address: "12 Garden Street",
+    pausedDaysUsed: 15,
   },
   {
     id: "c-202",
@@ -240,6 +280,7 @@ const customers: Customer[] = [
     subscriptionType: "recurring",
     allergens: [],
     address: "8 Park Avenue",
+    pausedDaysUsed: 0,
   },
   {
     id: "c-203",
@@ -251,6 +292,7 @@ const customers: Customer[] = [
     subscriptionType: "recurring",
     allergens: ["dairy"],
     address: "44 Oak Lane",
+    pausedDaysUsed: 56,
   },
   {
     id: "c-204",
@@ -262,6 +304,7 @@ const customers: Customer[] = [
     subscriptionType: "one-time",
     allergens: ["shellfish"],
     address: "27 Maple Court",
+    pausedDaysUsed: 0,
   },
   {
     id: "c-205",
@@ -273,6 +316,7 @@ const customers: Customer[] = [
     subscriptionType: "recurring",
     allergens: [],
     address: "5 Birch Way",
+    pausedDaysUsed: 78,
   },
   {
     id: "c-206",
@@ -284,6 +328,7 @@ const customers: Customer[] = [
     subscriptionType: "recurring",
     allergens: ["gluten"],
     address: "61 Elm Street",
+    pausedDaysUsed: 22,
   },
 ]
 
@@ -430,6 +475,9 @@ export const placeholder: Tenant = {
   },
   packages,
   menu,
+  suppliers: [],
+  ingredients: [],
+  schedule,
   mock: {
     customers,
     orders,

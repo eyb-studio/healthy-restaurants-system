@@ -2,29 +2,32 @@
 
 import { cn } from "@workspace/ui/lib/utils"
 
-const STEPS = [
-  { id: 1, label: "Package" },
-  { id: 2, label: "Meals" },
-  { id: 3, label: "Checkout" },
-] as const
+export type ProgressStep = { id: string; label: string }
 
 export function ProgressDots({
-  step,
+  steps,
+  current,
+  visited,
   onJump,
 }: {
-  step: number
-  onJump?: (step: number) => void
+  steps: ProgressStep[]
+  current: string
+  visited: ReadonlySet<string>
+  onJump?: (id: string) => void
 }) {
+  const currentIdx = steps.findIndex((s) => s.id === current)
   return (
     <ol className="flex items-center gap-3">
-      {STEPS.map((s, i) => {
-        const state =
-          s.id === step ? "active" : s.id < step ? "done" : "upcoming"
+      {steps.map((s, i) => {
+        const state: "active" | "done" | "upcoming" =
+          s.id === current ? "active" : visited.has(s.id) ? "done" : "upcoming"
         return (
           <li key={s.id} className="flex items-center gap-3">
             <button
               type="button"
-              onClick={onJump && state === "done" ? () => onJump(s.id) : undefined}
+              onClick={
+                onJump && state === "done" ? () => onJump(s.id) : undefined
+              }
               disabled={state !== "done"}
               className={cn(
                 "flex items-center gap-2 text-xs transition-opacity",
@@ -39,10 +42,11 @@ export function ProgressDots({
                   state === "active" && "bg-primary text-primary-foreground",
                   state === "done" &&
                     "border-foreground/40 text-foreground border",
-                  state === "upcoming" && "border-border text-muted-foreground border"
+                  state === "upcoming" &&
+                    "border-border text-muted-foreground border"
                 )}
               >
-                {s.id}
+                {i + 1}
               </span>
               <span
                 className={cn(
@@ -54,12 +58,12 @@ export function ProgressDots({
                 {s.label}
               </span>
             </button>
-            {i < STEPS.length - 1 ? (
+            {i < steps.length - 1 ? (
               <span
                 aria-hidden
                 className={cn(
                   "h-px w-6 transition-colors",
-                  s.id < step ? "bg-foreground/40" : "bg-border"
+                  i < currentIdx ? "bg-foreground/40" : "bg-border"
                 )}
               />
             ) : null}

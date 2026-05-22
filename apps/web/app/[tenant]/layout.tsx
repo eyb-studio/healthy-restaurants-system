@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation"
 
 import { TenantProvider } from "@/components/tenant-provider"
-import { DemoSwitcher } from "@/components/demo-switcher"
+import { TenantGate } from "@/components/tenant-gate"
 import { getTenant } from "@/lib/tenants/registry"
 
 export default async function TenantLayout({
@@ -20,8 +20,13 @@ export default async function TenantLayout({
 
   return (
     <TenantProvider tenant={tenant}>
-      {children}
-      <DemoSwitcher />
+      <TenantGate
+        tenantSlug={tenant.id}
+        tenantName={tenant.brand.name}
+        demoKey={tenant.demoKey}
+      >
+        {children}
+      </TenantGate>
     </TenantProvider>
   )
 }

@@ -190,8 +190,6 @@ function PackageCard({
 
       <ul className="text-muted-foreground flex flex-col gap-1 text-sm">
         <li>{pkg.totalMeals} total meals</li>
-        <li>Daily delivery 7–9pm</li>
-        <li>Swap or skip any meal</li>
       </ul>
 
       <div className="border-border/60 mt-auto flex items-center justify-between border-t pt-3">

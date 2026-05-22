@@ -1,8 +1,17 @@
 "use client"
 
 import * as React from "react"
+import { Check, Plus, X } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/button"
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@workspace/ui/components/command"
 import {
   Dialog,
   DialogContent,
@@ -11,8 +20,26 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog"
+import { Input } from "@workspace/ui/components/input"
+import { Label } from "@workspace/ui/components/label"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@workspace/ui/components/popover"
+import { Textarea } from "@workspace/ui/components/textarea"
+import { cn } from "@workspace/ui/lib/utils"
 
-import type { Allergen, MealItem } from "@/lib/tenants/types"
+import { ImageDropZone } from "@/components/image-drop-zone"
+import { useTenant } from "@/components/tenant-provider"
+import { formatPrice } from "@/lib/format"
+import { mealCost } from "@/lib/ingredients"
+import type {
+  Allergen,
+  Ingredient,
+  MealIngredientLine,
+  MealItem,
+} from "@/lib/tenants/types"
 import { newMealId } from "@/lib/tenants/content-overrides"
 
 const ALL_ALLERGENS: Allergen[] = [
@@ -55,6 +82,7 @@ export function MealEditDialog({
   onSave: (meal: MealItem) => void
   onDelete?: (id: string) => void
 }) {
+  const tenant = useTenant()
   const [draft, setDraft] = React.useState<MealItem>(EMPTY)
 
   React.useEffect(() => {
@@ -102,44 +130,80 @@ export function MealEditDialog({
           onSubmit={handleSubmit}
           className="flex flex-col gap-4"
         >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field
-              label="Name"
-              value={draft.name}
-              onChange={(v) => update("name", v)}
-              placeholder="Grilled Chicken & Veggies"
-            />
-            <Field
-              label="Image URL"
-              value={draft.imageUrl}
-              onChange={(v) => update("imageUrl", v)}
-              placeholder="/diet-box/1.webp or https://..."
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <NumberField label="kcal" value={draft.kcal} onChange={(v) => update("kcal", v)} />
-            <NumberField label="protein (g)" value={draft.protein} onChange={(v) => update("protein", v)} />
-            <NumberField label="carbs (g)" value={draft.carbs} onChange={(v) => update("carbs", v)} />
-            <NumberField label="fat (g)" value={draft.fat} onChange={(v) => update("fat", v)} />
-          </div>
-
           <Field
-            label="Ingredients (comma-separated)"
-            value={draft.ingredients.join(", ")}
-            onChange={(v) =>
-              update(
-                "ingredients",
-                v
-                  .split(",")
-                  .map((s) => s.trim())
-                  .filter(Boolean)
-              )
-            }
-            placeholder="Chicken breast, Broccoli, Olive oil"
+            id="meal-name"
+            label="Name"
+            value={draft.name}
+            onChange={(v) => update("name", v)}
+            placeholder="Grilled Chicken & Veggies"
           />
 
+          <ImageDropZone
+            value={draft.imageUrl}
+            onChange={(v) => update("imageUrl", v)}
+            label="Photo"
+            helpText="Stored inline with the meal so it shows on the customer journey, kitchen view, and label."
+          />
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <NumberField
+              id="meal-kcal"
+              label="kcal"
+              value={draft.kcal}
+              onChange={(v) => update("kcal", v)}
+            />
+            <NumberField
+              id="meal-protein"
+              label="protein (g)"
+              value={draft.protein}
+              onChange={(v) => update("protein", v)}
+            />
+            <NumberField
+              id="meal-carbs"
+              label="carbs (g)"
+              value={draft.carbs}
+              onChange={(v) => update("carbs", v)}
+            />
+            <NumberField
+              id="meal-fat"
+              label="fat (g)"
+              value={draft.fat}
+              onChange={(v) => update("fat", v)}
+            />
+          </div>
+
+          <IngredientsEditor
+            lines={draft.ingredients}
+            catalog={tenant.ingredients}
+            onChange={(lines) => update("ingredients", lines)}
+          />
+
+          <div className="border-border/60 bg-muted/30 flex items-center justify-between rounded-lg border px-3 py-2 text-xs">
+            <span className="text-muted-foreground">
+              Live COGS · ingredient notes not priced
+            </span>
+            <span className="font-medium tabular-nums">
+              {formatPrice(mealCost(draft, tenant.ingredients), tenant)}
+            </span>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="meal-notes">
+              Ingredient notes (free text, e.g. &quot;salt to taste&quot;)
+            </Label>
+            <Textarea
+              id="meal-notes"
+              value={draft.ingredientNotes ?? ""}
+              onChange={(e) =>
+                update("ingredientNotes", e.target.value || undefined)
+              }
+              placeholder="Fresh herbs, seasoning, garnish…"
+              rows={2}
+            />
+          </div>
+
           <Field
+            id="meal-tags"
             label="Tags (comma-separated)"
             value={(draft.tags ?? []).join(", ")}
             onChange={(v) =>
@@ -155,9 +219,7 @@ export function MealEditDialog({
           />
 
           <div className="flex flex-col gap-2">
-            <label className="text-muted-foreground text-xs font-medium">
-              Allergens
-            </label>
+            <Label>Allergens</Label>
             <div className="flex flex-wrap gap-1.5">
               {ALL_ALLERGENS.map((a) => {
                 const active = draft.allergens.includes(a)
@@ -193,7 +255,11 @@ export function MealEditDialog({
             <span />
           )}
           <div className="flex gap-2">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+            >
               Cancel
             </Button>
             <Button type="submit" form="meal-form">
@@ -206,44 +272,215 @@ export function MealEditDialog({
   )
 }
 
+function IngredientsEditor({
+  lines,
+  catalog,
+  onChange,
+}: {
+  lines: MealIngredientLine[]
+  catalog: Ingredient[]
+  onChange: (lines: MealIngredientLine[]) => void
+}) {
+  const [pickerOpen, setPickerOpen] = React.useState(false)
+
+  const addedIds = React.useMemo(
+    () => new Set(lines.map((l) => l.ingredientId)),
+    [lines]
+  )
+
+  const unitLabel = (id: string): string => {
+    const u = catalog.find((i) => i.id === id)?.unit ?? "g"
+    if (u === "piece") return "pcs"
+    if (u === "l" || u === "ml") return "ml"
+    return "g"
+  }
+
+  const addIngredient = (id: string) => {
+    if (addedIds.has(id)) return
+    onChange([...lines, { ingredientId: id, grams: 100 }])
+  }
+  const updateLine = (i: number, patch: Partial<MealIngredientLine>) => {
+    const next = [...lines]
+    next[i] = { ...next[i]!, ...patch }
+    onChange(next)
+  }
+  const removeLine = (i: number) => {
+    onChange(lines.filter((_, idx) => idx !== i))
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between">
+        <Label>Ingredients</Label>
+        <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
+          <PopoverTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              disabled={catalog.length === 0}
+            >
+              <Plus className="size-3" data-icon="inline-start" />
+              Add ingredient
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-72 p-0" align="end">
+            <Command>
+              <CommandInput placeholder="Search ingredients…" />
+              <CommandList>
+                <CommandEmpty>No ingredient found.</CommandEmpty>
+                <CommandGroup>
+                  {catalog.map((ing) => {
+                    const added = addedIds.has(ing.id)
+                    return (
+                      <CommandItem
+                        key={ing.id}
+                        value={`${ing.name} ${ing.category ?? ""}`}
+                        disabled={added}
+                        onSelect={() => {
+                          if (added) return
+                          addIngredient(ing.id)
+                          // keep the popover open so the owner can add
+                          // several in a row
+                        }}
+                      >
+                        <span className="flex flex-1 items-center gap-2 truncate">
+                          <span className="truncate">{ing.name}</span>
+                          {ing.category ? (
+                            <span className="text-muted-foreground text-[10px] tracking-wider uppercase">
+                              {ing.category}
+                            </span>
+                          ) : null}
+                        </span>
+                        {added ? (
+                          <Check className="text-muted-foreground size-3.5" />
+                        ) : (
+                          <span className="text-muted-foreground text-[10px] tracking-wider uppercase">
+                            per {ing.unit}
+                          </span>
+                        )}
+                      </CommandItem>
+                    )
+                  })}
+                </CommandGroup>
+              </CommandList>
+            </Command>
+          </PopoverContent>
+        </Popover>
+      </div>
+
+      {catalog.length === 0 ? (
+        <p className="text-muted-foreground border-border/60 rounded-lg border border-dashed px-3 py-2 text-xs">
+          No catalog yet — add suppliers and ingredients on the Suppliers page
+          first.
+        </p>
+      ) : lines.length === 0 ? (
+        <p className="text-muted-foreground border-border/60 rounded-lg border border-dashed px-3 py-2 text-xs">
+          No structured ingredients. Use “Add ingredient” to pick from the
+          catalog, or fall back to free-text notes below.
+        </p>
+      ) : (
+        <ul className="flex flex-col gap-1.5">
+          {lines.map((line, i) => {
+            const ing = catalog.find((c) => c.id === line.ingredientId)
+            return (
+              <li
+                key={`${line.ingredientId}-${i}`}
+                className={cn(
+                  "border-border/60 grid grid-cols-[1fr_96px_24px] items-center gap-2 rounded-lg border px-2.5 py-1.5",
+                  !ing && "border-amber-500/40 bg-amber-500/5"
+                )}
+              >
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate text-sm font-medium">
+                    {ing ? ing.name : line.ingredientId}
+                  </span>
+                  {ing?.category ? (
+                    <span className="text-muted-foreground text-[10px] tracking-wider uppercase">
+                      {ing.category}
+                    </span>
+                  ) : !ing ? (
+                    <span className="text-amber-700 dark:text-amber-300 text-[10px] tracking-wider uppercase">
+                      missing from catalog
+                    </span>
+                  ) : null}
+                </span>
+                <div className="flex items-center gap-1">
+                  <Input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    value={Number.isFinite(line.grams) ? line.grams : 0}
+                    onChange={(e) => {
+                      const n = parseInt(e.target.value, 10)
+                      updateLine(i, { grams: Number.isFinite(n) ? n : 0 })
+                    }}
+                    className="h-7 text-right text-sm tabular-nums"
+                  />
+                  <span className="text-muted-foreground w-7 text-xs">
+                    {unitLabel(line.ingredientId)}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => removeLine(i)}
+                  aria-label="Remove ingredient"
+                  className="text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 function Field({
+  id,
   label,
   value,
   onChange,
   placeholder,
 }: {
+  id: string
   label: string
   value: string
   onChange: (v: string) => void
   placeholder?: string
 }) {
   return (
-    <label className="flex flex-col gap-1.5">
-      <span className="text-muted-foreground text-xs font-medium">{label}</span>
-      <input
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Input
+        id={id}
         type="text"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="bg-background placeholder:text-muted-foreground/60 focus-visible:border-foreground/40 focus-visible:ring-foreground/20 w-full rounded-lg border border-border px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2"
       />
-    </label>
+    </div>
   )
 }
 
 function NumberField({
+  id,
   label,
   value,
   onChange,
 }: {
+  id: string
   label: string
   value: number
   onChange: (v: number) => void
 }) {
   return (
-    <label className="flex flex-col gap-1.5">
-      <span className="text-muted-foreground text-xs font-medium">{label}</span>
-      <input
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Input
+        id={id}
         type="number"
         inputMode="numeric"
         min={0}
@@ -252,8 +489,8 @@ function NumberField({
           const n = parseInt(e.target.value, 10)
           onChange(Number.isFinite(n) ? n : 0)
         }}
-        className="bg-background focus-visible:border-foreground/40 focus-visible:ring-foreground/20 w-full rounded-lg border border-border px-3 py-2 text-sm tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2"
+        className="tabular-nums"
       />
-    </label>
+    </div>
   )
 }

@@ -2,13 +2,23 @@
 
 import * as React from "react"
 import Image from "next/image"
-import { ArrowLeft, ArrowRight, Sparkles } from "lucide-react"
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  MessageSquareText,
+  Sparkles,
+} from "lucide-react"
 
 import { Button } from "@workspace/ui/components/button"
 import { cardVariants } from "@workspace/ui/components/card"
 import { cn } from "@workspace/ui/lib/utils"
 
-import type { MealItem, Package, Tenant } from "@/lib/tenants/types"
+import { findConflicts } from "@/lib/allergens"
+import type { CustomerMacroPlan } from "@/lib/macros"
+import { addIsoDays, todayIso } from "@/lib/schedule"
+import { getSlotLabelForPackage } from "@/lib/slots"
+import type { Allergen, MealItem, Package, Tenant } from "@/lib/tenants/types"
 
 import { MealDetailDialog } from "./meal-detail-dialog"
 import type {
@@ -16,11 +26,13 @@ import type {
   OrderOverride,
   CustomizeFlags,
 } from "./utils"
-import { SLOT_LABEL, groupByDay, resolveMeals } from "./utils"
+import { groupByDay, resolveMeals } from "./utils"
 
 export function StepReview({
   tenant,
   pkg,
+  allergens,
+  macroProfile,
   overrides,
   onSaveOverride,
   onBack,
@@ -28,17 +40,43 @@ export function StepReview({
 }: {
   tenant: Tenant
   pkg: Package
+  allergens: Allergen[]
+  macroProfile: CustomerMacroPlan | null
   overrides: Record<number, OrderOverride>
   onSaveOverride: (
     index: number,
-    update: { swappedMealId?: string; flags: CustomizeFlags }
+    update: { swappedMealId?: string; flags: CustomizeFlags; note: string }
   ) => void
   onBack: () => void
   onContinue: () => void
 }) {
+  // Prospective order: first delivery is the day after checkout (offset 1).
+  const startIsoDate = React.useMemo(() => addIsoDays(todayIso(), 1), [])
   const entries = React.useMemo(
-    () => resolveMeals(pkg, tenant.menu, overrides),
-    [pkg, tenant.menu, overrides]
+    () =>
+      resolveMeals(
+        pkg,
+        tenant.menu,
+        tenant.schedule,
+        startIsoDate,
+        overrides,
+        {
+          id: "draft",
+          allergens,
+          macroProfile,
+        },
+        tenant.ingredients
+      ),
+    [
+      pkg,
+      tenant.menu,
+      tenant.schedule,
+      tenant.ingredients,
+      startIsoDate,
+      overrides,
+      allergens,
+      macroProfile,
+    ]
   )
   const days = React.useMemo(() => groupByDay(entries), [entries])
 
@@ -81,6 +119,8 @@ export function StepReview({
         {weekDays.map((dayEntries) => (
           <DaySection
             key={dayEntries[0]!.day}
+            pkg={pkg}
+            allergens={allergens}
             entries={dayEntries}
             onOpen={setActiveEntry}
           />
@@ -101,6 +141,8 @@ export function StepReview({
       <MealDetailDialog
         entry={activeEntry}
         menu={tenant.menu}
+        mealSlots={pkg.mealSlots}
+        allergens={allergens}
         open={Boolean(activeEntry)}
         onOpenChange={(open) => {
           if (!open) setActiveEntry(null)
@@ -149,9 +191,13 @@ function WeekTabs({
 }
 
 function DaySection({
+  pkg,
+  allergens,
   entries,
   onOpen,
 }: {
+  pkg: Package
+  allergens: Allergen[]
   entries: MealEntry[]
   onOpen: (entry: MealEntry) => void
 }) {
@@ -169,7 +215,13 @@ function DaySection({
       </div>
       <ul className="grid gap-px sm:grid-cols-2 lg:grid-cols-4">
         {entries.map((entry) => (
-          <MealCard key={entry.index} entry={entry} onOpen={onOpen} />
+          <MealCard
+            key={entry.index}
+            pkg={pkg}
+            allergens={allergens}
+            entry={entry}
+            onOpen={onOpen}
+          />
         ))}
       </ul>
     </li>
@@ -177,14 +229,20 @@ function DaySection({
 }
 
 function MealCard({
+  pkg,
+  allergens,
   entry,
   onOpen,
 }: {
+  pkg: Package
+  allergens: Allergen[]
   entry: MealEntry
   onOpen: (entry: MealEntry) => void
 }) {
   const customized =
     entry.flags.noNuts || entry.flags.noDairy || entry.flags.lessSpice
+  const conflicts = findConflicts(entry.meal.allergens, allergens)
+  const hasConflict = conflicts.length > 0
 
   return (
     <li className="bg-background">
@@ -212,6 +270,12 @@ function MealCard({
               Swapped
             </span>
           ) : null}
+          {hasConflict ? (
+            <span className="bg-red-500/90 text-white absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-semibold tracking-wider uppercase">
+              <AlertTriangle className="size-2.5" />
+              Contains {conflicts.join(", ")}
+            </span>
+          ) : null}
           {customized ? (
             <span className="bg-foreground/85 text-background absolute top-2 right-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-semibold tracking-wider uppercase">
               <Sparkles className="size-2.5" />
@@ -221,7 +285,7 @@ function MealCard({
         </div>
         <div className="flex flex-col gap-0.5">
           <p className="text-muted-foreground text-[10px] tracking-wider uppercase">
-            {SLOT_LABEL[entry.slot]}
+            {getSlotLabelForPackage(pkg, entry.slot)}
           </p>
           <p className="line-clamp-1 text-sm font-medium tracking-tight">
             {entry.meal.name}
@@ -229,6 +293,12 @@ function MealCard({
           <p className="text-muted-foreground text-xs">
             {entry.meal.kcal} kcal · {entry.meal.protein}g protein
           </p>
+          {entry.note ? (
+            <p className="text-muted-foreground mt-0.5 inline-flex items-start gap-1 text-[10px]">
+              <MessageSquareText className="mt-0.5 size-2.5 shrink-0" />
+              <span className="line-clamp-2">{entry.note}</span>
+            </p>
+          ) : null}
         </div>
       </button>
     </li>

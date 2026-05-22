@@ -1,8 +1,18 @@
-import type { MealItem, MealSlot, Package, Tenant } from "./types"
+import type {
+  Ingredient,
+  MealItem,
+  Package,
+  ScheduleEntry,
+  Supplier,
+  Tenant,
+} from "./types"
 
 export type TenantContentOverrides = {
   menu?: MealItem[]
   packages?: Package[]
+  suppliers?: Supplier[]
+  ingredients?: Ingredient[]
+  schedule?: ScheduleEntry[]
 }
 
 function storageKey(slug: string): string {
@@ -50,6 +60,9 @@ export function applyContentOverrides(
     ...base,
     menu: overrides.menu ?? base.menu,
     packages: overrides.packages ?? base.packages,
+    suppliers: overrides.suppliers ?? base.suppliers,
+    ingredients: overrides.ingredients ?? base.ingredients,
+    schedule: overrides.schedule ?? base.schedule,
   }
 }
 
@@ -70,25 +83,11 @@ export function newPackageId(name: string): string {
   return `pkg-${slugify(name)}-${Date.now().toString(36).slice(-4)}`
 }
 
-export function buildPlanMenuFor(
-  menu: MealItem[],
-  durationDays: number,
-  mealsPerDay: number,
-  includesSnack: boolean
-): { day: number; slot: MealSlot; mealId: string }[] {
-  if (menu.length === 0) return []
-  const entries: { day: number; slot: MealSlot; mealId: string }[] = []
-  for (let day = 1; day <= durationDays; day++) {
-    const slots: MealSlot[] = []
-    if (mealsPerDay >= 3) slots.push("breakfast")
-    slots.push("lunch")
-    if (mealsPerDay >= 2) slots.push("dinner")
-    if (includesSnack) slots.push("snack")
-    for (let i = 0; i < slots.length; i++) {
-      const slot = slots[i]!
-      const meal = menu[(day - 1 + i) % menu.length]!
-      entries.push({ day, slot, mealId: meal.id })
-    }
-  }
-  return entries
+export function newSupplierId(name: string): string {
+  return `sup-${slugify(name)}-${Date.now().toString(36).slice(-4)}`
 }
+
+export function newIngredientId(name: string): string {
+  return `ing-${slugify(name)}-${Date.now().toString(36).slice(-4)}`
+}
+

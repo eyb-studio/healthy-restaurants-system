@@ -8,6 +8,7 @@ import { Button } from "@workspace/ui/components/button"
 import { cardVariants } from "@workspace/ui/components/card"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { todayIso } from "@/lib/schedule"
 import type { Package, Tenant } from "@/lib/tenants/types"
 
 import {
@@ -32,9 +33,11 @@ export function NextDeliverySection({
   const offset = nextDeliveryOffset(skipped)
   const date = React.useMemo(() => addDays(new Date(), offset), [offset])
   const planDay = skipped ? 8 : 1
+  // Portal start = today; planDay 1 → today's delivery, planDay 8 → +7 etc.
+  const startIso = React.useMemo(() => todayIso(), [])
   const meals = React.useMemo(
-    () => resolveDay(pkg, tenant.menu, planDay),
-    [pkg, tenant.menu, planDay]
+    () => resolveDay(pkg, tenant.menu, tenant.schedule, startIso, planDay),
+    [pkg, tenant.menu, tenant.schedule, startIso, planDay]
   )
 
   if (status === "cancelled") {

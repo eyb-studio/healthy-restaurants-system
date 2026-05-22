@@ -7,6 +7,7 @@ import { Button } from "@workspace/ui/components/button"
 import { cardVariants } from "@workspace/ui/components/card"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { PanelToggle } from "@/components/panel-toggle"
 import { formatPrice } from "@/lib/format"
 import { getTenant } from "@/lib/tenants/registry"
 import type { MealItem, Tenant } from "@/lib/tenants/types"
@@ -87,12 +88,15 @@ function TopNav({ tenant }: { tenant: Tenant }) {
         </span>
       </Link>
 
-      <Button asChild size="sm">
-        <Link href={`/${tenant.id}/order`}>
-          Order now
-          <ArrowRight className="size-3.5" data-icon="inline-end" />
-        </Link>
-      </Button>
+      <div className="flex items-center gap-3">
+        <PanelToggle />
+        <Button asChild size="sm">
+          <Link href={`/${tenant.id}/order`}>
+            Order now
+            <ArrowRight className="size-3.5" data-icon="inline-end" />
+          </Link>
+        </Button>
+      </div>
     </header>
   )
 }

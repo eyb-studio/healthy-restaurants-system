@@ -2,10 +2,11 @@
 
 import * as React from "react"
 import Image from "next/image"
-import { Pencil, Plus, RotateCcw, Utensils } from "lucide-react"
+import { Pencil, Plus, RotateCcw, Search, Utensils, X } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/button"
 import { cardVariants } from "@workspace/ui/components/card"
+import { Input } from "@workspace/ui/components/input"
 import { cn } from "@workspace/ui/lib/utils"
 
 import {
@@ -13,7 +14,7 @@ import {
   useTenantContentEditor,
 } from "@/components/tenant-provider"
 import { MealEditDialog } from "@/components/owner/meal-edit-dialog"
-import type { MealItem } from "@/lib/tenants/types"
+import type { Allergen, MealItem } from "@/lib/tenants/types"
 
 type DialogMode =
   | { kind: "edit"; meal: MealItem }
@@ -25,6 +26,8 @@ export function MenuManager() {
   const { setMenu, resetContent, hasContentOverrides } =
     useTenantContentEditor()
   const [mode, setMode] = React.useState<DialogMode>(null)
+  const [query, setQuery] = React.useState("")
+  const [excluded, setExcluded] = React.useState<Set<Allergen>>(new Set())
 
   function handleSave(meal: MealItem) {
     const existing = tenant.menu.findIndex((m) => m.id === meal.id)
@@ -40,6 +43,47 @@ export function MenuManager() {
   function handleDelete(id: string) {
     setMenu(tenant.menu.filter((m) => m.id !== id))
   }
+
+  const presentAllergens = React.useMemo(() => {
+    const set = new Set<Allergen>()
+    for (const meal of tenant.menu) {
+      for (const a of meal.allergens) set.add(a)
+    }
+    return Array.from(set).sort()
+  }, [tenant.menu])
+
+  const filteredMeals = React.useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return tenant.menu.filter((meal) => {
+      for (const a of excluded) {
+        if (meal.allergens.includes(a)) return false
+      }
+      if (!q) return true
+      if (meal.name.toLowerCase().includes(q)) return true
+      if (
+        meal.ingredients.some((line) => {
+          const ing = tenant.ingredients.find(
+            (i) => i.id === line.ingredientId
+          )
+          return ing?.name.toLowerCase().includes(q)
+        })
+      )
+        return true
+      if (meal.ingredientNotes?.toLowerCase().includes(q)) return true
+      return false
+    })
+  }, [tenant.menu, tenant.ingredients, query, excluded])
+
+  function toggleAllergen(a: Allergen) {
+    setExcluded((prev) => {
+      const next = new Set(prev)
+      if (next.has(a)) next.delete(a)
+      else next.add(a)
+      return next
+    })
+  }
+
+  const filtersActive = query.trim() !== "" || excluded.size > 0
 
   return (
     <div className="flex flex-col gap-6">
@@ -62,11 +106,95 @@ export function MenuManager() {
         </div>
       </div>
 
+      <div className="flex flex-col gap-3">
+        <div className="relative">
+          <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search meals by name or ingredient…"
+            className="h-9 pl-9 pr-9 text-sm"
+          />
+          {query ? (
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              aria-label="Clear search"
+              className="text-muted-foreground hover:text-foreground absolute top-1/2 right-2 -translate-y-1/2 rounded-full p-1 transition-colors"
+            >
+              <X className="size-3.5" />
+            </button>
+          ) : null}
+        </div>
+        {presentAllergens.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-muted-foreground me-1 text-xs">
+              Hide containing:
+            </span>
+            {presentAllergens.map((a) => {
+              const active = excluded.has(a)
+              return (
+                <button
+                  key={a}
+                  type="button"
+                  onClick={() => toggleAllergen(a)}
+                  aria-pressed={active}
+                  className={cn(
+                    "rounded-full px-2.5 py-0.5 text-xs capitalize transition-colors",
+                    active
+                      ? "bg-foreground text-background font-medium"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                  )}
+                >
+                  {a}
+                </button>
+              )
+            })}
+            {filtersActive ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery("")
+                  setExcluded(new Set())
+                }}
+                className="text-muted-foreground hover:text-foreground ms-auto text-xs underline-offset-2 hover:underline"
+              >
+                Clear
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        {filtersActive ? (
+          <p className="text-muted-foreground text-xs tabular-nums">
+            {filteredMeals.length} of {tenant.menu.length} meals
+          </p>
+        ) : null}
+      </div>
+
       {tenant.menu.length === 0 ? (
         <EmptyState onAdd={() => setMode({ kind: "create" })} />
+      ) : filteredMeals.length === 0 ? (
+        <div
+          className={cn(
+            cardVariants({ variant: "default" }),
+            "text-muted-foreground flex flex-col items-center gap-2 p-10 text-center text-sm"
+          )}
+        >
+          <p>No meals match your filters.</p>
+          <button
+            type="button"
+            onClick={() => {
+              setQuery("")
+              setExcluded(new Set())
+            }}
+            className="text-foreground text-xs underline-offset-2 hover:underline"
+          >
+            Reset filters
+          </button>
+        </div>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {tenant.menu.map((meal) => (
+          {filteredMeals.map((meal) => (
             <li
               key={meal.id}
               className={cn(

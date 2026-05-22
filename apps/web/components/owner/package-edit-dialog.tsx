@@ -11,12 +11,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog"
+import { Input } from "@workspace/ui/components/input"
+import { Label } from "@workspace/ui/components/label"
 
-import type { MealItem, MealSlot, Package } from "@/lib/tenants/types"
-import {
-  buildPlanMenuFor,
-  newPackageId,
-} from "@/lib/tenants/content-overrides"
+import type { MealSlot, Package } from "@/lib/tenants/types"
+import { newPackageId } from "@/lib/tenants/content-overrides"
 
 type Mode = { kind: "edit"; pkg: Package } | { kind: "create" }
 
@@ -28,6 +27,7 @@ const EMPTY_DRAFT = {
   priceOneTime: 0,
   priceSubscription: 0,
   badge: "",
+  customMacro: false,
 }
 
 type Draft = typeof EMPTY_DRAFT
@@ -36,23 +36,27 @@ export function PackageEditDialog({
   open,
   onOpenChange,
   mode,
-  menu,
+  normalSlotsTaken,
+  customSlotsTaken,
+  maxNormal,
+  maxCustom,
   onSave,
   onDelete,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   mode: Mode | null
-  menu: MealItem[]
+  /** How many non-custom packages already exist (including the one being edited). */
+  normalSlotsTaken: number
+  /** How many custom-macro packages already exist (including the one being edited). */
+  customSlotsTaken: number
+  maxNormal: number
+  maxCustom: number
   onSave: (pkg: Package) => void
   onDelete?: (id: string) => void
 }) {
   const [draft, setDraft] = React.useState<Draft>(EMPTY_DRAFT)
   const [originalId, setOriginalId] = React.useState<string | null>(null)
-  const [originalPlanMenu, setOriginalPlanMenu] = React.useState<
-    Package["planMenu"] | null
-  >(null)
-
   React.useEffect(() => {
     if (!open || !mode) return
     if (mode.kind === "edit") {
@@ -64,18 +68,38 @@ export function PackageEditDialog({
         priceOneTime: mode.pkg.priceOneTime,
         priceSubscription: mode.pkg.priceSubscription,
         badge: mode.pkg.badge ?? "",
+        customMacro: Boolean(mode.pkg.customMacro),
       })
       setOriginalId(mode.pkg.id)
-      setOriginalPlanMenu(mode.pkg.planMenu)
     } else {
-      setDraft(EMPTY_DRAFT)
+      // For new packages, force the customMacro side if it's the only one
+      // still available (e.g. all 5 normal slots are taken but a custom
+      // slot is free → start with customMacro on).
+      const normalAvailable = normalSlotsTaken < maxNormal
+      const customAvailable = customSlotsTaken < maxCustom
+      const forcedCustom = !normalAvailable && customAvailable
+      setDraft({ ...EMPTY_DRAFT, customMacro: forcedCustom })
       setOriginalId(null)
-      setOriginalPlanMenu(null)
     }
-  }, [open, mode])
+  }, [open, mode, normalSlotsTaken, customSlotsTaken, maxNormal, maxCustom])
 
   if (!mode) return null
   const isCreate = mode.kind === "create"
+
+  // Whether the customMacro checkbox can flip each way given the cap.
+  // Editing an existing pkg "owns" its slot, so staying put is always fine.
+  const wasCustom = mode.kind === "edit" && Boolean(mode.pkg.customMacro)
+  const wasNormal = mode.kind === "edit" && !mode.pkg.customMacro
+  const canBeCustom = wasCustom || customSlotsTaken < maxCustom
+  const canBeNormal = wasNormal || normalSlotsTaken < maxNormal
+  const customMacroLocked =
+    (draft.customMacro && !canBeNormal) ||
+    (!draft.customMacro && !canBeCustom)
+  const lockReason = !canBeCustom
+    ? `You already have the maximum ${maxCustom} custom-macro package${maxCustom === 1 ? "" : "s"}.`
+    : !canBeNormal
+      ? `You already have the maximum ${maxNormal} regular packages.`
+      : null
 
   function update<K extends keyof Draft>(key: K, value: Draft[K]) {
     setDraft((d) => ({ ...d, [key]: value }))
@@ -86,6 +110,10 @@ export function PackageEditDialog({
     const name = draft.name.trim()
     if (!name) return
 
+    // Belt-and-braces: refuse to save if the chosen kind doesn't fit the cap.
+    if (draft.customMacro && !canBeCustom) return
+    if (!draft.customMacro && !canBeNormal) return
+
     const slots: MealSlot[] = []
     if (draft.mealsPerDay >= 3) slots.push("breakfast")
     slots.push("lunch")
@@ -94,16 +122,6 @@ export function PackageEditDialog({
 
     const mealsCount = draft.mealsPerDay + (draft.includesSnack ? 1 : 0)
     const totalMeals = draft.durationDays * mealsCount
-
-    const planMenu =
-      isCreate || !originalPlanMenu
-        ? buildPlanMenuFor(
-            menu,
-            draft.durationDays,
-            draft.mealsPerDay,
-            draft.includesSnack
-          )
-        : originalPlanMenu
 
     const id = isCreate ? newPackageId(name) : originalId!
 
@@ -118,7 +136,7 @@ export function PackageEditDialog({
       priceOneTime: draft.priceOneTime,
       priceSubscription: draft.priceSubscription,
       badge: draft.badge.trim() || undefined,
-      planMenu,
+      customMacro: draft.customMacro || undefined,
     }
 
     onSave(pkg)
@@ -132,7 +150,7 @@ export function PackageEditDialog({
           <DialogTitle>{isCreate ? "Add package" : "Edit package"}</DialogTitle>
           <DialogDescription>
             Customers see these on the landing page and pick one in Step 1 of
-            the order journey.
+            the order journey. The meal plan itself is edited on its own page.
           </DialogDescription>
         </DialogHeader>
 
@@ -141,58 +159,92 @@ export function PackageEditDialog({
           onSubmit={handleSubmit}
           className="flex flex-col gap-4"
         >
-          <Field
-            label="Name"
-            value={draft.name}
-            onChange={(v) => update("name", v)}
-            placeholder="Balance — 20 day"
-          />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field
+              id="pkg-name"
+              label="Name"
+              value={draft.name}
+              onChange={(v) => update("name", v)}
+              placeholder="Balance — 20 day"
+            />
+            <Field
+              id="pkg-badge"
+              label="Badge (optional)"
+              value={draft.badge}
+              onChange={(v) => update("badge", v)}
+              placeholder="Most popular"
+            />
+          </div>
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <NumberField
+              id="pkg-duration"
               label="Duration (days)"
               value={draft.durationDays}
               onChange={(v) => update("durationDays", Math.max(1, v))}
             />
             <NumberField
+              id="pkg-meals"
               label="Meals per day"
               value={draft.mealsPerDay}
-              onChange={(v) => update("mealsPerDay", Math.max(1, Math.min(4, v)))}
+              onChange={(v) =>
+                update("mealsPerDay", Math.max(1, Math.min(4, v)))
+              }
             />
-            <label className="flex flex-col gap-1.5">
-              <span className="text-muted-foreground text-xs font-medium">
-                Includes snack
-              </span>
-              <button
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="pkg-snack">Includes snack</Label>
+              <Button
+                id="pkg-snack"
                 type="button"
+                variant="outline"
                 onClick={() => update("includesSnack", !draft.includesSnack)}
                 aria-pressed={draft.includesSnack}
-                className="border-border rounded-lg border px-3 py-2 text-sm transition-colors aria-pressed:bg-foreground aria-pressed:text-background"
+                className="justify-center aria-pressed:bg-foreground aria-pressed:text-background"
               >
                 {draft.includesSnack ? "Yes" : "No"}
-              </button>
-            </label>
+              </Button>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <NumberField
+              id="pkg-price-sub"
               label="Subscribe price"
               value={draft.priceSubscription}
               onChange={(v) => update("priceSubscription", Math.max(0, v))}
             />
             <NumberField
+              id="pkg-price-one"
               label="One-time price"
               value={draft.priceOneTime}
               onChange={(v) => update("priceOneTime", Math.max(0, v))}
             />
           </div>
 
-          <Field
-            label="Badge (optional)"
-            value={draft.badge}
-            onChange={(v) => update("badge", v)}
-            placeholder="Most popular"
-          />
+          <label
+            className={`border-border/60 flex items-start gap-3 rounded-lg border p-3 text-sm transition-colors ${customMacroLocked ? "cursor-not-allowed opacity-70" : "hover:bg-muted/30 cursor-pointer"}`}
+          >
+            <input
+              type="checkbox"
+              checked={draft.customMacro}
+              disabled={customMacroLocked}
+              onChange={(e) => update("customMacro", e.target.checked)}
+              className="border-input mt-0.5 size-4 rounded"
+            />
+            <span className="flex flex-col gap-0.5">
+              <span className="font-medium">Custom macro plan</span>
+              <span className="text-muted-foreground text-xs">
+                Order flow inserts a Macros step so each customer captures
+                targets. The plan editor switches to slot-pool mode and the
+                kitchen auto-picks per customer based on their macros.
+              </span>
+              {lockReason ? (
+                <span className="text-muted-foreground mt-1 text-[11px] italic">
+                  {lockReason}
+                </span>
+              ) : null}
+            </span>
+          </label>
         </form>
 
         <DialogFooter className="sm:justify-between">
@@ -211,7 +263,11 @@ export function PackageEditDialog({
             <span />
           )}
           <div className="flex gap-2">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+            >
               Cancel
             </Button>
             <Button type="submit" form="package-form">
@@ -225,43 +281,48 @@ export function PackageEditDialog({
 }
 
 function Field({
+  id,
   label,
   value,
   onChange,
   placeholder,
 }: {
+  id: string
   label: string
   value: string
   onChange: (v: string) => void
   placeholder?: string
 }) {
   return (
-    <label className="flex flex-col gap-1.5">
-      <span className="text-muted-foreground text-xs font-medium">{label}</span>
-      <input
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Input
+        id={id}
         type="text"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="bg-background placeholder:text-muted-foreground/60 focus-visible:border-foreground/40 focus-visible:ring-foreground/20 w-full rounded-lg border border-border px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2"
       />
-    </label>
+    </div>
   )
 }
 
 function NumberField({
+  id,
   label,
   value,
   onChange,
 }: {
+  id: string
   label: string
   value: number
   onChange: (v: number) => void
 }) {
   return (
-    <label className="flex flex-col gap-1.5">
-      <span className="text-muted-foreground text-xs font-medium">{label}</span>
-      <input
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Input
+        id={id}
         type="number"
         inputMode="numeric"
         min={0}
@@ -270,8 +331,8 @@ function NumberField({
           const n = parseInt(e.target.value, 10)
           onChange(Number.isFinite(n) ? n : 0)
         }}
-        className="bg-background focus-visible:border-foreground/40 focus-visible:ring-foreground/20 w-full rounded-lg border border-border px-3 py-2 text-sm tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2"
+        className="tabular-nums"
       />
-    </label>
+    </div>
   )
 }
